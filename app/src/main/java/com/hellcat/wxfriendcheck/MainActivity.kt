@@ -121,14 +121,14 @@ class MainActivity : AppCompatActivity() {
 
                     • 已删除 → @被删除
                     • 已拉黑 → @被拉黑
-                    • 只处理有自定义微信号的好友，其余跳过
+                    • 没有自定义微信号的会按昵称搜索，并核对资料页微信号
                     • 标签不存在会自动新建
                     • 过程中不要动手机
 
                     确定开始？
                     """.trimIndent()
                 )
-                .setPositiveButton("开始") { _, _ -> Tagger().start() }
+                .setPositiveButton("开始") { _, _ -> Tagger(applicationContext).start() }
                 .setNegativeButton("取消", null)
                 .show()
         }

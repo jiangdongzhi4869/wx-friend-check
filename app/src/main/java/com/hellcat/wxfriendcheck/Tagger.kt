@@ -11,7 +11,7 @@ import android.view.accessibility.AccessibilityNodeInfo
  *
  * 标签不存在时，先在「通讯录 → 标签 → 新建」里创建。
  */
-class Tagger {
+class Tagger(private val ctx: android.content.Context) {
 
     private val svc: CheckService
         get() = Running.service ?: throw IllegalStateException("无障碍服务未连接")
@@ -36,11 +36,13 @@ class Tagger {
         var ok = 0
         var fail = 0
         try {
-            val targets = Store.all().filter { it.status.isAbnormal }
-            val usable = targets.filter { it.wxid.isNotBlank() && !it.wxid.startsWith("wxid_") }
-            val skipped = targets.size - usable.size
-            Logx.i("打标签：异常 ${targets.size} 位，可用微信号 ${usable.size} 位，跳过 $skipped 位（无自定义微信号）")
-            if (usable.isEmpty()) return
+            val all = Store.all().filter { it.status.isAbnormal }
+            val targets = all.filter { it.wxid.isNotBlank() && !it.tagged }
+            val skipped = all.size - targets.size
+            val byId = targets.count { !it.wxid.startsWith("wxid_") }
+            val byName = targets.size - byId
+            Logx.i("打标签：异常 ${all.size} 位，微信号搜索 $byId 位，昵称搜索 $byName 位，无微信号跳过 $skipped 位")
+            if (targets.isEmpty()) return
             if (!flow.ensureWechat()) {
                 Logx.e("打标签：拉不起微信")
                 return
@@ -48,10 +50,17 @@ class Tagger {
             ensureTag(TAG_DELETED)
             ensureTag(TAG_BLOCKED)
 
-            for ((i, rec) in usable.withIndex()) {
+            for ((i, rec) in targets.withIndex()) {
                 if (!running) break
-                Logx.i("打标签 ${i + 1}/${usable.size}：${rec.name}（${rec.wxid}）")
-                if (tagOne(rec)) ok++ else fail++
+                val query = if (rec.wxid.startsWith("wxid_")) rec.name else rec.wxid
+                Logx.i("打标签 ${i + 1}/${targets.size}：${rec.name}（搜索：$query）")
+                if (tagOne(rec, query)) {
+                    ok++
+                    rec.tagged = true
+                    Store.save(ctx)
+                } else {
+                    fail++
+                }
                 flow.sleep(600)
             }
         } catch (t: Throwable) {
@@ -62,8 +71,8 @@ class Tagger {
         }
     }
 
-    private fun tagOne(rec: FriendRecord): Boolean {
-        if (!openSearch(rec.wxid)) return false
+    private fun tagOne(rec: FriendRecord, query: String): Boolean {
+        if (!openSearch(query)) return false
         if (!openProfile(rec)) return false
         if (!openTagSheet()) return false
         val tag = if (rec.status == FriendStatus.BLOCKED) TAG_BLOCKED else TAG_DELETED
