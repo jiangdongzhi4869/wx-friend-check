@@ -118,13 +118,32 @@ class Tagger {
     // ---------- 标签 ----------
 
     private fun openTagSheet(): Boolean {
-        val info = ops.findByText("朋友资料", exact = true)
-        if (info == null) {
-            Logx.w("打标签：找不到「朋友资料」")
+        // 主路径：右上角「…」→ 朋友设置 → 设置朋友资料
+        var entered = false
+        val more = ops.findByDesc("更多信息", contains = false)
+        if (more != null) {
+            ops.gestureClick(more)
+            flow.sleep(900)
+            val set = ops.findByText("设置朋友资料", exact = true)
+            if (set != null) {
+                ops.gestureClick(set)
+                flow.sleep(900)
+                entered = true
+            }
+        }
+        // 兜底：资料页里的「朋友资料」行
+        if (!entered) {
+            val info = ops.findByText("朋友资料", exact = true)
+            if (info != null) {
+                ops.gestureClick(info)
+                flow.sleep(900)
+                entered = true
+            }
+        }
+        if (!entered) {
+            Logx.w("打标签：进不了备注/标签编辑页")
             return false
         }
-        ops.gestureClick(info)
-        flow.sleep(900)
         val tag = ops.findByText("标签", exact = true)
         if (tag == null) {
             Logx.w("打标签：找不到「标签」")
