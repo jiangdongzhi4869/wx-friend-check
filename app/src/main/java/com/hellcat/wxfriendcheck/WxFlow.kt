@@ -214,6 +214,9 @@ class WxFlow(private val svc: CheckService) {
 
     /** 从首页点到通讯录 tab。 */
     fun gotoContactList(): Boolean {
+        // ★ 2026-11-30：已经在通讯录页就直接用，别再回「微信」tab 再进一次 ——
+        //   来回跳会重置列表滚动位置，导致每次只看第一屏。
+        if (isContactList()) return true
         if (!backToMainTab()) {
             Logx.w("回不到主界面")
             return false
@@ -279,12 +282,9 @@ class WxFlow(private val svc: CheckService) {
     }
 
     fun scrollDown(): Boolean {
-        val s = findScrollable() ?: return false
-        return try {
-            s.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
-        } catch (_: Throwable) {
-            false
-        }
+        // ★ 2026-11-30 实机：ACTION_SCROLL_FORWARD 在微信通讯录上不可靠
+        //   （可能作用到外层 ViewPager，列表不动）。改用手势上滑。
+        return ops.swipeUp()
     }
 
     // ---------- 单个好友检测 ----------
@@ -391,36 +391,77 @@ class WxFlow(private val svc: CheckService) {
         return isChatting(allText())
     }
 
+    /** 功能面板的真实标签（实测：相册/拍摄/视频通话/位置/红包/转账/收藏/个人名片）。 */
+    private val panelLabels = listOf("相册", "拍摄", "视频通话", "位置", "红包", "收藏", "个人名片")
+
+    /** 功能面板是否真的弹开。 */
+    private fun panelOpened(): Boolean {
+        val t = allText()
+        return panelLabels.count { t.contains(it) } >= 3
+    }
+
+    /**
+     * 只在功能面板里找图标。
+     *
+     * ★ 2026-11-30 实机教训（差点点进红包）：
+     *   聊天记录里的转账卡片也有「转账」两个字（rid=a46，位于屏幕中部），
+     *   原来全页 findByText("转账") 会命中卡片并把它点开。
+     *   面板里的标签实测 rid=a12、位于屏幕下半部；两者都要满足才认。
+     */
+    private fun findPanelItem(label: String): AccessibilityNodeInfo? {
+        val half = svc.resources.displayMetrics.heightPixels / 2
+        for (n in ops.currentNodes()) {
+            if (!runCatching { ops.isOnScreen(n) }.getOrDefault(false)) continue
+            if (n.text?.toString() != label) continue
+            if (!n.viewIdResourceName.orEmpty().endsWith("/a12")) continue
+            val r = android.graphics.Rect()
+            if (runCatching { n.getBoundsInScreen(r) }.isFailure) continue
+            if (r.top >= half) return n
+        }
+        return null
+    }
+
     /** 聊天页 → 转账页。返回是否进去了。 */
     fun openTransferPage(): Boolean {
-        // 1. 点右下角「更多功能」按钮
-        var more = ops.findByDesc(WxTexts.MORE_BTN_DESC)
-        if (more == null) more = ops.findByIds(NodeIds.CHATTING_MORE)
-        if (more == null) {
+        // 1. 点右下角「更多功能」按钮（实测 desc="更多功能按钮，已折叠"）
+        //    ★ 聊天页刚打开时输入栏可能还没渲染，等最多 3 秒再判定。
+        var more: AccessibilityNodeInfo? = null
+        waitUntil(3000) {
+            more = ops.findByDesc(WxTexts.MORE_BTN_DESC)
+                ?: ops.findByIds(NodeIds.CHATTING_MORE)
+            more != null
+        }
+        val moreNode = more
+        if (moreNode == null) {
             Logx.w("找不到更多功能按钮")
             return false
         }
-        ops.click(more) || rollUpAndClick(more)
-        sleep(600)
+        if (!panelOpened()) {
+            ops.click(moreNode) || rollUpAndClick(moreNode)
+            sleep(700)
+        }
 
-        // 2. 点「转账」
-        val transfer = ops.findByText(WxTexts.TRANSFER, exact = true)
-            ?: ops.findByIds(NodeIds.CHATTING_TRANSFER)
+        // 2. ★ 必须确认面板真的弹开，否则什么都不点（防误点聊天里的卡片）
+        if (!waitUntil(2500) { panelOpened() }) {
+            Logx.w("功能面板没弹出，放弃（不点聊天内容）")
+            return false
+        }
+
+        // 3. 只在面板里找「转账」，聊天卡片的「转账」不认
+        var transfer = findPanelItem(WxTexts.TRANSFER)
         if (transfer == null) {
-            Logx.w("功能面板里没有转账（可能不是好友/被封禁）")
-            ops.back()
+            Logx.w("面板里没有转账")
             return false
         }
         // ★ 微信对转账按钮禁用了 ACTION_CLICK，必须手势点击
-        var ok = ops.gestureClick(transfer)
-        if (!ok) ok = ops.click(transfer)
+        ops.gestureClick(transfer)
         sleep(900)
 
         if (!waitUntil(4000) { isRemittance(allText()) }) {
-            // 有时要点两次
-            val again = ops.findByText(WxTexts.TRANSFER, exact = true)
-            if (again != null) {
-                ops.gestureClick(again)
+            // 只允许再点一次面板里的同一个图标，绝不回退到全页文字搜索
+            transfer = findPanelItem(WxTexts.TRANSFER)
+            if (transfer != null) {
+                ops.gestureClick(transfer)
                 sleep(900)
             }
         }

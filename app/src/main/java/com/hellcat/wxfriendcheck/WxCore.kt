@@ -330,6 +330,33 @@ class NodeOps(private val service: CheckService) {
         }
     }
 
+    /**
+     * 屏幕中间从下往上滑一屏，用于通讯录翻页。
+     * 用真实手势（350ms、约 40% 屏高），不会被识别成点击。
+     */
+    fun swipeUp(): Boolean {
+        val dm = service.resources.displayMetrics
+        val x = dm.widthPixels / 2f
+        val y1 = dm.heightPixels * 0.78f
+        val y2 = dm.heightPixels * 0.38f
+        return try {
+            val path = android.graphics.Path().apply {
+                moveTo(x, y1)
+                lineTo(x, y2)
+            }
+            val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(
+                path, 0L, 350L
+            )
+            val gesture = android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(stroke)
+                .build()
+            service.dispatchGesture(gesture, null, null)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     /** 给可编辑节点输入文本。 */
     fun inputText(node: android.view.accessibility.AccessibilityNodeInfo?, s: String): Boolean {
         node ?: return false
