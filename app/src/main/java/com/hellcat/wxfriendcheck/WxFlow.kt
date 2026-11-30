@@ -47,6 +47,11 @@ class WxFlow(private val svc: CheckService) {
     var lastWxid: String = ""
         private set
 
+    /** 最近一次打开功能面板时没有「转账」入口 —— 基本就是本人账号/系统会话。 */
+    @Volatile
+    var lastNoTransferInPanel: Boolean = false
+        private set
+
     /** 全树文字（含离屏），只给支付安全闸用。 */
     fun allRawText(): String = runCatching { ops.allRawText() }.getOrDefault("")
 
@@ -491,7 +496,8 @@ class WxFlow(private val svc: CheckService) {
         // 3. 只在面板里找「转账」，聊天卡片的「转账」不认
         var transfer = findPanelItem(WxTexts.TRANSFER)
         if (transfer == null) {
-            Logx.w("面板里没有转账")
+            Logx.w("面板里没有转账（本人或系统账号）")
+            lastNoTransferInPanel = true
             return false
         }
         // ★ 微信对转账按钮禁用了 ACTION_CLICK，必须手势点击
@@ -659,6 +665,7 @@ class WxFlow(private val svc: CheckService) {
         Running.currentTarget = name
         Running.notifyUi()
         lastWxid = ""
+        lastNoTransferInPanel = false
 
         // ★ 单个好友的硬预算：超过 90 秒就放弃，避免一个卡死的页面拖垮整轮扫描。
         //   注意：卡在 binder 调用里时无法中断，但调用一返回就会在这里被截住。
@@ -692,6 +699,12 @@ class WxFlow(private val svc: CheckService) {
         }
 
         if (!openTransferPage()) {
+            if (lastNoTransferInPanel) {
+                // 功能面板没有「转账」：本人账号或系统会话，不是检测失败
+                Logx.i("$name 没有转账入口（本人/系统账号），跳过")
+                returnToContactList()
+                return FriendStatus.SKIPPED
+            }
             Logx.w("$name 进不了转账页")
             return FriendStatus.FAILED
         }

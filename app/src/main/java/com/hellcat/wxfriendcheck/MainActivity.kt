@@ -165,9 +165,10 @@ class MainActivity : AppCompatActivity() {
         val d = Store.countBy(FriendStatus.DELETED)
         val b = Store.countBy(FriendStatus.BLOCKED)
         val a = Store.countBy(FriendStatus.ACCOUNT_ABNORMAL)
+        val s = Store.countBy(FriendStatus.SKIPPED)
         val f = Store.countBy(FriendStatus.FAILED)
         val u = Store.countBy(FriendStatus.UNKNOWN)
-        tvStat.text = "共 ${Store.total()} ｜ 正常 $n ｜ 已删除 $d ｜ 已拉黑 $b ｜ 账号异常 $a ｜ 失败 $f ｜ 未判定 $u"
+        tvStat.text = "共 ${Store.total()} ｜ 正常 $n ｜ 已删除 $d ｜ 已拉黑 $b ｜ 账号异常 $a ｜ 已跳过 $s ｜ 失败 $f ｜ 未判定 $u"
 
         btnStart.isEnabled = !Running.running
         btnPause.isEnabled = Running.running
