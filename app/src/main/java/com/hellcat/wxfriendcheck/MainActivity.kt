@@ -4,8 +4,11 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -17,7 +20,6 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var tvPerm: TextView
     private lateinit var tvProgress: TextView
-    private lateinit var tvStat: TextView
     private lateinit var tvLog: TextView
     private lateinit var svLog: android.widget.ScrollView
     private lateinit var btnPerm: Button
@@ -27,6 +29,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etLimit: EditText
     private lateinit var etDelay: EditText
 
+    private lateinit var tvNormal: TextView
+    private lateinit var tvDeleted: TextView
+    private lateinit var tvUnknown: TextView
+    private lateinit var tvSkipped: TextView
+    private lateinit var pbProgress: ProgressBar
+    private lateinit var advancedPanel: LinearLayout
+    private lateinit var tvArrow: TextView
+
     private var scanner: Scanner? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,7 +45,6 @@ class MainActivity : AppCompatActivity() {
 
         tvPerm = findViewById(R.id.tvPerm)
         tvProgress = findViewById(R.id.tvProgress)
-        tvStat = findViewById(R.id.tvStat)
         tvLog = findViewById(R.id.tvLog)
         svLog = findViewById(R.id.svLog)
         btnPerm = findViewById(R.id.btnPerm)
@@ -44,6 +53,13 @@ class MainActivity : AppCompatActivity() {
         btnStop = findViewById(R.id.btnStop)
         etLimit = findViewById(R.id.etLimit)
         etDelay = findViewById(R.id.etDelay)
+        tvNormal = findViewById(R.id.tvNormal)
+        tvDeleted = findViewById(R.id.tvDeleted)
+        tvUnknown = findViewById(R.id.tvUnknown)
+        tvSkipped = findViewById(R.id.tvSkipped)
+        pbProgress = findViewById(R.id.pbProgress)
+        advancedPanel = findViewById(R.id.advancedPanel)
+        tvArrow = findViewById(R.id.tvArrow)
 
         Store.load(this)
 
@@ -83,56 +99,18 @@ class MainActivity : AppCompatActivity() {
                 .show()
         }
 
-        findViewById<Button>(R.id.btnExportCsv).setOnClickListener {
-            if (Store.total() == 0) {
-                Toast.makeText(this, "还没有结果", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            val f = Store.exportCsv(this)
-            share(f)
+        findViewById<Button>(R.id.btnResults).setOnClickListener {
+            startActivity(Intent(this, ResultsActivity::class.java))
         }
 
-        findViewById<Button>(R.id.btnExportTxt).setOnClickListener {
-            if (Store.total() == 0) {
-                Toast.makeText(this, "还没有结果", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            val f = Store.exportAbnormal(this)
-            showAbnormal(f)
-        }
+        findViewById<Button>(R.id.btnExport).setOnClickListener { showExportDialog() }
 
-        findViewById<Button>(R.id.btnTag).setOnClickListener {
-            if (Running.service == null) {
-                Toast.makeText(this, "请先开启无障碍权限", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            if (Running.running) {
-                Toast.makeText(this, "正在检测中，先等检测结束", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            val abnormal = Store.all().count { it.status.isAbnormal }
-            if (abnormal == 0) {
-                Toast.makeText(this, "没有异常好友可打标签", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            AlertDialog.Builder(this)
-                .setTitle("给异常好友打标签")
-                .setMessage(
-                    """
-                    将给 $abnormal 位「已被删除 / 已拉黑」的好友打上标签。
+        findViewById<Button>(R.id.btnTag).setOnClickListener { startTagging() }
 
-                    • 已删除 → @被删除
-                    • 已拉黑 → @被拉黑
-                    • 没有自定义微信号的会按昵称搜索，并核对资料页微信号
-                    • 标签不存在会自动新建
-                    • 过程中不要动手机
-
-                    确定开始？
-                    """.trimIndent()
-                )
-                .setPositiveButton("开始") { _, _ -> Tagger(applicationContext).start() }
-                .setNegativeButton("取消", null)
-                .show()
+        findViewById<LinearLayout>(R.id.advancedHeader).setOnClickListener {
+            val open = advancedPanel.visibility == View.VISIBLE
+            advancedPanel.visibility = if (open) View.GONE else View.VISIBLE
+            tvArrow.text = if (open) "›" else "⌄"
         }
 
         Running.listener = { runOnUiThread { refreshUi() } }
@@ -158,17 +136,15 @@ class MainActivity : AppCompatActivity() {
         tvProgress.text = when {
             Running.running && Running.paused -> "已暂停 · 当前：${Running.currentTarget}"
             Running.running -> "检测中 · ${Running.currentTarget}"
+            Store.total() > 0 -> "上次结果：共 ${Store.total()} 位"
             else -> "未开始"
         }
+        pbProgress.isIndeterminate = Running.running
 
-        val n = Store.countBy(FriendStatus.NORMAL)
-        val d = Store.countBy(FriendStatus.DELETED)
-        val b = Store.countBy(FriendStatus.BLOCKED)
-        val a = Store.countBy(FriendStatus.ACCOUNT_ABNORMAL)
-        val s = Store.countBy(FriendStatus.SKIPPED)
-        val f = Store.countBy(FriendStatus.FAILED)
-        val u = Store.countBy(FriendStatus.UNKNOWN)
-        tvStat.text = "共 ${Store.total()} ｜ 正常 $n ｜ 已删除 $d ｜ 已拉黑 $b ｜ 账号异常 $a ｜ 已跳过 $s ｜ 失败 $f ｜ 未判定 $u"
+        tvNormal.text = Store.countBy(FriendStatus.NORMAL).toString()
+        tvDeleted.text = Store.countBy(FriendStatus.DELETED).toString()
+        tvUnknown.text = Store.countBy(FriendStatus.UNKNOWN).toString()
+        tvSkipped.text = Store.countBy(FriendStatus.SKIPPED).toString()
 
         btnStart.isEnabled = !Running.running
         btnPause.isEnabled = Running.running
@@ -183,7 +159,7 @@ class MainActivity : AppCompatActivity() {
 
     /** 日志自动滚到最新一行（仍可手动往上翻）。 */
     private fun scrollLogToBottom() {
-        svLog.post { svLog.fullScroll(android.view.View.FOCUS_DOWN) }
+        svLog.post { svLog.fullScroll(View.FOCUS_DOWN) }
     }
 
     private fun openAccessibilitySettings() {
@@ -231,6 +207,57 @@ class MainActivity : AppCompatActivity() {
                 scanner = Scanner(this).also { it.start() }
                 refreshUi()
             }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun showExportDialog() {
+        if (Store.total() == 0) {
+            Toast.makeText(this, "还没有结果", Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("导出")
+            .setItems(arrayOf("导出完整 CSV", "导出异常名单")) { _, which ->
+                if (which == 0) {
+                    share(Store.exportCsv(this))
+                } else {
+                    showAbnormal(Store.exportAbnormal(this))
+                }
+            }
+            .show()
+    }
+
+    private fun startTagging() {
+        if (Running.service == null) {
+            Toast.makeText(this, "请先开启无障碍权限", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (Running.running) {
+            Toast.makeText(this, "正在检测中，先等检测结束", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val abnormal = Store.all().count { it.status.isAbnormal }
+        if (abnormal == 0) {
+            Toast.makeText(this, "没有异常好友可打标签", Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("给异常好友打标签")
+            .setMessage(
+                """
+                将给 $abnormal 位「已被删除 / 已拉黑」的好友打上标签。
+
+                • 已删除 → @被删除
+                • 已拉黑 → @被拉黑
+                • 没有自定义微信号的会按昵称搜索，并核对资料页微信号
+                • 标签不存在会自动新建
+                • 过程中不要动手机
+
+                确定开始？
+                """.trimIndent()
+            )
+            .setPositiveButton("开始") { _, _ -> Tagger(applicationContext).start() }
             .setNegativeButton("取消", null)
             .show()
     }

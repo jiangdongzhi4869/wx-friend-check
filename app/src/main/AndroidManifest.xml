@@ -22,6 +22,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ResultsActivity"
+            android:exported="false"
+            android:label="检测结果" />
+
         <service
             android:name=".CheckService"
             android:exported="true"
