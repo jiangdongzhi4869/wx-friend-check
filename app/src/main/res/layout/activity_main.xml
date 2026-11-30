@@ -195,6 +195,15 @@
                     android:text="导出异常名单"
                     android:textColor="#FFFFFF" />
             </LinearLayout>
+
+            <Button
+                android:id="@+id/btnTag"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="10dp"
+                android:backgroundTint="#8A2BE2"
+                android:text="给异常好友打标签"
+                android:textColor="#FFFFFF" />
         </LinearLayout>
 
         <!-- 日志 -->

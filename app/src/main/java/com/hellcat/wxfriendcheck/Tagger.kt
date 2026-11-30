@@ -1,0 +1,234 @@
+package com.hellcat.wxfriendcheck
+
+import android.view.accessibility.AccessibilityNodeInfo
+
+/**
+ * 给异常好友打标签。
+ *
+ * 不直接翻通讯录找人，而是用微信号在微信搜索里精确搜索：
+ *   首页放大镜 → 搜索微信号 → 点联系人结果 → 校验资料页
+ *   → 朋友资料 → 标签 → 勾选「@被删除 / @被拉黑」→ 完成
+ *
+ * 标签不存在时，先在「通讯录 → 标签 → 新建」里创建。
+ */
+class Tagger {
+
+    private val svc: CheckService
+        get() = Running.service ?: throw IllegalStateException("无障碍服务未连接")
+    private val ops get() = svc.ops ?: throw IllegalStateException("无障碍服务未就绪")
+    private val flow get() = WxFlow(svc)
+
+    @Volatile
+    var running = false
+        private set
+
+    fun start() {
+        if (running) return
+        running = true
+        Thread({ runAll() }, "WxTag").start()
+    }
+
+    fun stop() {
+        running = false
+    }
+
+    private fun runAll() {
+        var ok = 0
+        var fail = 0
+        try {
+            val targets = Store.all().filter { it.status.isAbnormal }
+            val usable = targets.filter { it.wxid.isNotBlank() && !it.wxid.startsWith("wxid_") }
+            val skipped = targets.size - usable.size
+            Logx.i("打标签：异常 ${targets.size} 位，可用微信号 ${usable.size} 位，跳过 $skipped 位（无自定义微信号）")
+            if (usable.isEmpty()) return
+            if (!flow.ensureWechat()) {
+                Logx.e("打标签：拉不起微信")
+                return
+            }
+            ensureTag(TAG_DELETED)
+            ensureTag(TAG_BLOCKED)
+
+            for ((i, rec) in usable.withIndex()) {
+                if (!running) break
+                Logx.i("打标签 ${i + 1}/${usable.size}：${rec.name}（${rec.wxid}）")
+                if (tagOne(rec)) ok++ else fail++
+                flow.sleep(600)
+            }
+        } catch (t: Throwable) {
+            Logx.e("打标签异常终止", t)
+        } finally {
+            running = false
+            Logx.i("打标签结束：成功 $ok，失败 $fail")
+        }
+    }
+
+    private fun tagOne(rec: FriendRecord): Boolean {
+        if (!openSearch(rec.wxid)) return false
+        if (!openProfile(rec)) return false
+        if (!openTagSheet()) return false
+        val tag = if (rec.status == FriendStatus.BLOCKED) TAG_BLOCKED else TAG_DELETED
+        if (!selectTag(tag)) return false
+        if (!tapDone()) return false
+        flow.sleep(500)
+        backToMain()
+        return true
+    }
+
+    // ---------- 搜索 ----------
+
+    private fun openSearch(wxid: String): Boolean {
+        if (!flow.backToMainTab()) {
+            Logx.w("打标签：回不到微信首页")
+            return false
+        }
+        val dm = svc.resources.displayMetrics
+        // 微信首页右上角的放大镜没有文字/描述，只能按屏幕比例点
+        ops.tapAt((dm.widthPixels * 0.83f).toInt(), (dm.heightPixels * 0.073f).toInt())
+        flow.sleep(1200)
+        val edit = ops.currentNodes().firstOrNull {
+            it.className?.toString() == "android.widget.EditText" &&
+                runCatching { ops.isOnScreen(it) }.getOrDefault(false)
+        }
+        if (edit == null) {
+            Logx.w("打标签：搜索框没出现")
+            return false
+        }
+        ops.inputText(edit, wxid)
+        // 微信搜索是边输边出结果，不需要回车
+        flow.sleep(1500)
+        return true
+    }
+
+    private fun openProfile(rec: FriendRecord): Boolean {
+        val node = ops.findByText(rec.name, exact = true)
+        if (node == null) {
+            Logx.w("打标签：搜不到 ${rec.name}（${rec.wxid}）")
+            return false
+        }
+        ops.gestureClick(node)
+        flow.sleep(1200)
+        val t = flow.allText()
+        if (!t.contains(rec.wxid) && !t.contains(rec.name)) {
+            Logx.w("打标签：打开的不是 ${rec.name} 的资料页，跳过")
+            return false
+        }
+        return true
+    }
+
+    // ---------- 标签 ----------
+
+    private fun openTagSheet(): Boolean {
+        val info = ops.findByText("朋友资料", exact = true)
+        if (info == null) {
+            Logx.w("打标签：找不到「朋友资料」")
+            return false
+        }
+        ops.gestureClick(info)
+        flow.sleep(900)
+        val tag = ops.findByText("标签", exact = true)
+        if (tag == null) {
+            Logx.w("打标签：找不到「标签」")
+            return false
+        }
+        ops.gestureClick(tag)
+        flow.sleep(900)
+        if (!flow.waitUntil(2500) { flow.allText().contains("选择标签") }) {
+            Logx.w("打标签：标签选择弹层没出现")
+            return false
+        }
+        return true
+    }
+
+    private fun selectTag(name: String): Boolean {
+        val node = ops.findByText(name, exact = true)
+        if (node == null) {
+            Logx.w("打标签：标签 $name 不存在")
+            return false
+        }
+        ops.gestureClick(node)
+        flow.sleep(500)
+        return true
+    }
+
+    private fun tapDone(): Boolean {
+        val done = ops.findByText("完成", exact = true)
+        if (done == null) {
+            Logx.w("打标签：找不到「完成」")
+            return false
+        }
+        ops.gestureClick(done)
+        flow.sleep(800)
+        return true
+    }
+
+    private fun backToMain() {
+        repeat(4) {
+            if (flow.isMainTabBar(flow.allText())) return
+            ops.back()
+            flow.sleep(350)
+        }
+    }
+
+    // ---------- 标签管理：有则复用，无则新建 ----------
+
+    private fun ensureTag(name: String) {
+        if (!flow.gotoContactList()) {
+            Logx.w("打标签：进不了通讯录")
+            return
+        }
+        val entry = ops.findByText("标签", exact = true)
+        if (entry == null) {
+            Logx.w("打标签：找不到通讯录「标签」入口")
+            return
+        }
+        ops.gestureClick(entry)
+        flow.sleep(1200)
+        if (!flow.waitUntil(2500) { flow.allText().contains("通讯录标签") }) {
+            Logx.w("打标签：打不开标签管理页")
+            return
+        }
+        if (ops.findByText(name, exact = true) == null) {
+            Logx.i("标签 $name 不存在，自动新建")
+            val newBtn = ops.findByText("新建", exact = true)
+            if (newBtn == null) {
+                Logx.w("打标签：找不到「新建」")
+                return
+            }
+            ops.gestureClick(newBtn)
+            flow.sleep(900)
+            val edit = ops.currentNodes().firstOrNull {
+                it.className?.toString() == "android.widget.EditText" &&
+                    runCatching { ops.isOnScreen(it) }.getOrDefault(false)
+            }
+            if (edit == null) {
+                Logx.w("打标签：新建标签输入框没出现")
+                return
+            }
+            ops.inputText(edit, name)
+            flow.sleep(300)
+            val ok = ops.findByText("确定", exact = true)
+            if (ok == null) {
+                Logx.w("打标签：新建标签没有「确定」")
+                return
+            }
+            ops.gestureClick(ok)
+            flow.sleep(1000)
+            if (ops.findByText(name, exact = true) == null) {
+                Logx.w("打标签：标签 $name 创建后仍找不到")
+                return
+            }
+            Logx.i("标签 $name 已创建")
+        }
+        // 回到通讯录
+        repeat(3) {
+            if (flow.isContactList(flow.allText())) return
+            ops.back()
+            flow.sleep(350)
+        }
+    }
+
+    private companion object {
+        const val TAG_DELETED = "@被删除"
+        const val TAG_BLOCKED = "@被拉黑"
+    }
+}

@@ -88,9 +88,14 @@ class Scanner(private val ctx: Context) {
         // 已有结果视为已处理，支持续跑；
         // ★ 失败 / 无法判定的不跳过，下次自动重查（否则一旦快速失败就永久记为失败）
         val all = Store.all()
-        all.filter { it.status != FriendStatus.FAILED && it.status != FriendStatus.UNKNOWN }
-            .forEach { done.add(it.name) }
-        val retry = all.count { it.status == FriendStatus.FAILED || it.status == FriendStatus.UNKNOWN }
+        all.filter {
+            it.status != FriendStatus.FAILED && it.status != FriendStatus.UNKNOWN &&
+                !(it.status.isAbnormal && it.wxid.isEmpty())   // 异常好友缺微信号的，重扫补齐
+        }.forEach { done.add(it.name) }
+        val retry = all.count {
+            it.status == FriendStatus.FAILED || it.status == FriendStatus.UNKNOWN ||
+                (it.status.isAbnormal && it.wxid.isEmpty())
+        }
         if (done.isNotEmpty()) Logx.i("续跑：跳过已检测的 ${done.size} 位")
         if (retry > 0) Logx.i("本次会重查上次失败/无法判定的 $retry 位")
 

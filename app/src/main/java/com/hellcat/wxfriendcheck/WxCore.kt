@@ -384,6 +384,21 @@ class NodeOps(private val service: CheckService) {
         return swipe(dm.heightPixels * 0.72f, dm.heightPixels * 0.47f)
     }
 
+    /** 按屏幕坐标点一下（用于没有文字/描述可定位的图标，如微信搜索放大镜）。 */
+    fun tapAt(x: Int, y: Int): Boolean {
+        return try {
+            val path = android.graphics.Path().apply { moveTo(x.toFloat(), y.toFloat()) }
+            val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(path, 0L, 100L)
+            val gesture = android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(stroke)
+                .build()
+            service.dispatchGesture(gesture, null, null)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     /** 给可编辑节点输入文本。 */
     fun inputText(node: android.view.accessibility.AccessibilityNodeInfo?, s: String): Boolean {
         node ?: return false

@@ -99,6 +99,40 @@ class MainActivity : AppCompatActivity() {
             showAbnormal(f)
         }
 
+        findViewById<Button>(R.id.btnTag).setOnClickListener {
+            if (Running.service == null) {
+                Toast.makeText(this, "请先开启无障碍权限", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (Running.running) {
+                Toast.makeText(this, "正在检测中，先等检测结束", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val abnormal = Store.all().count { it.status.isAbnormal }
+            if (abnormal == 0) {
+                Toast.makeText(this, "没有异常好友可打标签", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            AlertDialog.Builder(this)
+                .setTitle("给异常好友打标签")
+                .setMessage(
+                    """
+                    将给 $abnormal 位「已被删除 / 已拉黑」的好友打上标签。
+
+                    • 已删除 → @被删除
+                    • 已拉黑 → @被拉黑
+                    • 只处理有自定义微信号的好友，其余跳过
+                    • 标签不存在会自动新建
+                    • 过程中不要动手机
+
+                    确定开始？
+                    """.trimIndent()
+                )
+                .setPositiveButton("开始") { _, _ -> Tagger().start() }
+                .setNegativeButton("取消", null)
+                .show()
+        }
+
         Running.listener = { runOnUiThread { refreshUi() } }
         Logx.listener = { runOnUiThread { appendLog(it) } }
     }
