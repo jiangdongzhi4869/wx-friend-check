@@ -4,5 +4,10 @@
         <item name="colorPrimary">#1AAD19</item>
         <item name="colorPrimaryDark">#129611</item>
         <item name="colorAccent">#1AAD19</item>
+        <!-- 应用背景固定浅色，状态栏/导航栏图标必须用深色，否则白图标看不见 -->
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 </resources>
