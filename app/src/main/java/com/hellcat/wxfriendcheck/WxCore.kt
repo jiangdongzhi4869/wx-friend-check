@@ -344,19 +344,23 @@ class NodeOps(private val service: CheckService) {
         }
     }
 
-    /** 屏幕中间从上往下滑一屏（列表回到顶部）。 */
-    fun swipeDown(): Boolean {
+    /**
+     * 屏幕中间滑动一屏。
+     *
+     * ★ 2026-11-30 实机教训：350ms 的快速滑动会触发 RecyclerView 惯性，
+     *   一下翻过一屏多，中间的好友会漏掉。改成 900ms 的慢速短距离滑动，
+     *   每屏之间保持大面积重叠，绝不跳过。
+     */
+    private fun swipe(fromY: Float, toY: Float): Boolean {
         val dm = service.resources.displayMetrics
         val x = dm.widthPixels / 2f
-        val y1 = dm.heightPixels * 0.38f
-        val y2 = dm.heightPixels * 0.78f
         return try {
             val path = android.graphics.Path().apply {
-                moveTo(x, y1)
-                lineTo(x, y2)
+                moveTo(x, fromY)
+                lineTo(x, toY)
             }
             val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(
-                path, 0L, 350L
+                path, 0L, 900L
             )
             val gesture = android.accessibilityservice.GestureDescription.Builder()
                 .addStroke(stroke)
@@ -368,31 +372,16 @@ class NodeOps(private val service: CheckService) {
         }
     }
 
-    /**
-     * 屏幕中间从下往上滑一屏，用于通讯录翻页。
-     * 用真实手势（350ms、约 40% 屏高），不会被识别成点击。
-     */
+    /** 从上往下慢滑（列表回到顶部）。 */
+    fun swipeDown(): Boolean {
+        val dm = service.resources.displayMetrics
+        return swipe(dm.heightPixels * 0.47f, dm.heightPixels * 0.72f)
+    }
+
+    /** 从下往上慢滑一屏（通讯录翻页）。 */
     fun swipeUp(): Boolean {
         val dm = service.resources.displayMetrics
-        val x = dm.widthPixels / 2f
-        val y1 = dm.heightPixels * 0.78f
-        val y2 = dm.heightPixels * 0.38f
-        return try {
-            val path = android.graphics.Path().apply {
-                moveTo(x, y1)
-                lineTo(x, y2)
-            }
-            val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(
-                path, 0L, 350L
-            )
-            val gesture = android.accessibilityservice.GestureDescription.Builder()
-                .addStroke(stroke)
-                .build()
-            service.dispatchGesture(gesture, null, null)
-            true
-        } catch (_: Throwable) {
-            false
-        }
+        return swipe(dm.heightPixels * 0.72f, dm.heightPixels * 0.47f)
     }
 
     /** 给可编辑节点输入文本。 */
