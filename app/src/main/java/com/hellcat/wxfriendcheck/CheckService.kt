@@ -70,16 +70,59 @@ class CheckService : AccessibilityService() {
         }
     }
 
-    /** 把微信拉到前台。 */
+    /**
+     * 把微信拉到前台。
+     *
+     * ★ 2026-11-30 实机教训（MIUI / Android 17）：
+     *   `getLaunchIntentForPackage` 拿到的 Intent 带 LAUNCHER category，
+     *   在这个 ROM 上会被后台启动限制静默拦截，waitUntil 只能等到超时。
+     *   而 `adb shell am start -n com.tencent.mm/.ui.LauncherUI` 可以正常拉起。
+     *   → 改成绩：**显式指定 LauncherUI**，并尝试多种 flag 组合。
+     */
     fun launchWechat(): Boolean {
+        val attempts = listOf(
+            // ① 显式 ComponentName + NEW_TASK
+            Intent().apply {
+                component = android.content.ComponentName(PKG_WECHAT, "com.tencent.mm.ui.LauncherUI")
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK
+                        or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                        or Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT
+                )
+            },
+            // ② 显式 ComponentName，不带 extra flag
+            Intent().apply {
+                component = android.content.ComponentName(PKG_WECHAT, "com.tencent.mm.ui.LauncherUI")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            // ③ 退回系统解析的 launch intent
+            runCatching {
+                packageManager.getLaunchIntentForPackage(PKG_WECHAT)?.apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }.getOrNull(),
+        )
+
+        for ((idx, i) in attempts.withIndex()) {
+            if (i == null) continue
+            try {
+                startActivity(i)
+                Logx.i("拉起微信：第 ${idx + 1} 种方式已发送")
+                // 给系统一点时间
+                Thread.sleep(800)
+                if (isWechatForeground()) return true
+            } catch (t: Throwable) {
+                Logx.e("拉起微信第 ${idx + 1} 种方式失败", t)
+            }
+        }
+        return isWechatForeground()
+    }
+
+    /** 判断微信是否在前台。 */
+    fun isWechatForeground(): Boolean {
         return try {
-            val i = packageManager.getLaunchIntentForPackage(PKG_WECHAT)
-                ?: return false
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-            startActivity(i)
-            true
-        } catch (t: Throwable) {
-            Logx.e("拉起微信失败", t)
+            rootInActiveWindow?.packageName?.toString() == PKG_WECHAT
+        } catch (_: Throwable) {
             false
         }
     }
