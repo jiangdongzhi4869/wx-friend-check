@@ -118,12 +118,10 @@ class Tagger(private val ctx: android.content.Context) {
     }
 
     private fun openProfile(rec: FriendRecord): Boolean {
-        val node = ops.findByText(rec.name, exact = true)
-        if (node == null) {
+        if (!tapContactResult(rec.name)) {
             Logx.w("打标签：搜不到 ${rec.name}（${rec.wxid}）")
             return false
         }
-        ops.gestureClick(node)
         flow.sleep(1200)
 
         // ★ 2026-11-30 实测：点击搜索结果进的是「聊天页」，不是资料页。
@@ -137,9 +135,37 @@ class Tagger(private val ctx: android.content.Context) {
         }
         val t = flow.allText()
         if (!t.contains(rec.wxid)) {
-            Logx.w("打标签：没进到 ${rec.name} 的资料页，跳过")
+            Logx.w("打标签：没进到 ${rec.name} 的资料页，当前页：${t.take(60).replace("\n", " ")}")
             return false
         }
+        return true
+    }
+
+    /** 搜索结果里优先点「联系人」分组下的同名条目，避免点到聊天记录/群聊。 */
+    private fun tapContactResult(name: String): Boolean {
+        val header = ops.findByText("联系人", exact = true)
+        if (header != null) {
+            val hr = android.graphics.Rect()
+            header.getBoundsInScreen(hr)
+            var best: android.view.accessibility.AccessibilityNodeInfo? = null
+            var bestTop = Int.MAX_VALUE
+            for (n in ops.currentNodes()) {
+                if (n.text?.toString() != name) continue
+                if (!runCatching { ops.isOnScreen(n) }.getOrDefault(false)) continue
+                val r = android.graphics.Rect()
+                if (runCatching { n.getBoundsInScreen(r) }.isFailure) continue
+                if (r.top > hr.bottom && r.top < hr.bottom + 800 && r.top < bestTop) {
+                    best = n
+                    bestTop = r.top
+                }
+            }
+            if (best != null) {
+                ops.gestureClick(best)
+                return true
+            }
+        }
+        val node = ops.findByText(name, exact = true) ?: return false
+        ops.gestureClick(node)
         return true
     }
 
