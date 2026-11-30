@@ -144,6 +144,9 @@ class MainActivity : AppCompatActivity() {
         refreshUi()
         tvLog.text = Logx.dump()
         scrollLogToBottom()
+        // tvLog 可选中会抢焦点，把外层页面拉下去；布局完成后再钉回顶部
+        val root = findViewById<android.widget.ScrollView>(R.id.rootScroll)
+        root.postDelayed({ root.scrollTo(0, 0) }, 200)
     }
 
     private fun refreshUi() {
