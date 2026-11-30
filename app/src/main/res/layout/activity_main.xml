@@ -328,7 +328,7 @@
                 android:layout_width="100dp"
                 android:layout_height="44dp"
                 android:layout_marginTop="6dp"
-                android:background="#F0F1F3"
+                android:background="@drawable/bg_input"
                 android:hint="0"
                 android:inputType="number"
                 android:paddingStart="12dp"
@@ -349,7 +349,7 @@
                 android:layout_width="100dp"
                 android:layout_height="44dp"
                 android:layout_marginTop="6dp"
-                android:background="#F0F1F3"
+                android:background="@drawable/bg_input"
                 android:hint="300"
                 android:inputType="number"
                 android:paddingStart="12dp"
@@ -371,7 +371,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="200dp"
                 android:layout_marginTop="6dp"
-                android:background="#1E1E1E"
+                android:background="@drawable/bg_log"
                 android:fillViewport="true"
                 android:scrollbars="vertical">
 
