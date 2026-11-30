@@ -19,6 +19,10 @@
 *.properties text eol=lf
 *.md    text eol=lf diff=markdown
 
+# Windows 批处理必须 CRLF，否则 cmd 解析异常（标签/goto 会出问题）
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+
 # 二进制文件：绝不做换行符转换
 *.apk   binary
 *.jar   binary
