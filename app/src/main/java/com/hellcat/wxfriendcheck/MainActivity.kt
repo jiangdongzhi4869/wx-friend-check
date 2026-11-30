@@ -19,6 +19,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvProgress: TextView
     private lateinit var tvStat: TextView
     private lateinit var tvLog: TextView
+    private lateinit var svLog: android.widget.ScrollView
     private lateinit var btnPerm: Button
     private lateinit var btnStart: Button
     private lateinit var btnPause: Button
@@ -36,6 +37,7 @@ class MainActivity : AppCompatActivity() {
         tvProgress = findViewById(R.id.tvProgress)
         tvStat = findViewById(R.id.tvStat)
         tvLog = findViewById(R.id.tvLog)
+        svLog = findViewById(R.id.svLog)
         btnPerm = findViewById(R.id.btnPerm)
         btnStart = findViewById(R.id.btnStart)
         btnPause = findViewById(R.id.btnPause)
@@ -141,6 +143,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         refreshUi()
         tvLog.text = Logx.dump()
+        scrollLogToBottom()
     }
 
     private fun refreshUi() {
@@ -171,6 +174,12 @@ class MainActivity : AppCompatActivity() {
     private fun appendLog(line: String) {
         tvLog.append(line)
         tvLog.append("\n")
+        scrollLogToBottom()
+    }
+
+    /** 日志自动滚到最新一行。 */
+    private fun scrollLogToBottom() {
+        svLog.post { svLog.fullScroll(android.view.View.FOCUS_DOWN) }
     }
 
     private fun openAccessibilitySettings() {

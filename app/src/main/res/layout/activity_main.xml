@@ -216,18 +216,25 @@
             android:textStyle="bold"
             android:textColor="#333333" />
 
-        <TextView
-            android:id="@+id/tvLog"
+        <ScrollView
+            android:id="@+id/svLog"
             android:layout_width="match_parent"
             android:layout_height="260dp"
             android:layout_marginTop="6dp"
             android:background="#1E1E1E"
-            android:fontFamily="monospace"
-            android:padding="10dp"
-            android:scrollbars="vertical"
-            android:textColor="#D4D4D4"
-            android:textIsSelectable="true"
-            android:textSize="10sp" />
+            android:fillViewport="true"
+            android:scrollbars="vertical">
+
+            <TextView
+                android:id="@+id/tvLog"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:padding="10dp"
+                android:textColor="#D4D4D4"
+                android:textIsSelectable="true"
+                android:textSize="10sp" />
+        </ScrollView>
 
     </LinearLayout>
 </ScrollView>
