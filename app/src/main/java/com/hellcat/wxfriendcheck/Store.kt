@@ -13,6 +13,7 @@ data class FriendRecord(
     var name: String,
     var status: FriendStatus = FriendStatus.UNKNOWN,
     var note: String = "",
+    var wxid: String = "",
     var checkedAt: Long = 0L,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
@@ -20,6 +21,7 @@ data class FriendRecord(
         put("status", status.name)
         put("label", status.label)
         put("note", note)
+        put("wxid", wxid)
         put("checkedAt", checkedAt)
     }
 
@@ -29,6 +31,7 @@ data class FriendRecord(
             status = runCatching { FriendStatus.valueOf(o.optString("status")) }
                 .getOrDefault(FriendStatus.UNKNOWN),
             note = o.optString("note"),
+            wxid = o.optString("wxid"),
             checkedAt = o.optLong("checkedAt"),
         )
     }

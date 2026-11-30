@@ -158,6 +158,7 @@ class Scanner(private val ctx: Context) {
                     FriendRecord(
                         name = name,
                         status = st,
+                        wxid = f.lastWxid,
                         checkedAt = System.currentTimeMillis(),
                     )
                 )

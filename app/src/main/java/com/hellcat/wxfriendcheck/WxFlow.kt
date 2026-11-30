@@ -42,6 +42,11 @@ class WxFlow(private val svc: CheckService) {
 
     fun allText(): String = runCatching { ops.allText() }.getOrDefault("")
 
+    /** 最近一次检测中从转账页读到的微信号（可能为空或 wxid_ 开头）。 */
+    @Volatile
+    var lastWxid: String = ""
+        private set
+
     /** 全树文字（含离屏），只给支付安全闸用。 */
     fun allRawText(): String = runCatching { ops.allRawText() }.getOrDefault("")
 
@@ -508,6 +513,10 @@ class WxFlow(private val svc: CheckService) {
     fun judgeOnTransferPage(): FriendStatus {
         val t = allText()
 
+        // ★ 2026-11-30：顺手记录微信号（转账页显示「微信号: xxx」），打标签时用来精确搜索
+        lastWxid = Regex("微信号[:：]\\s*([A-Za-z0-9_-]+)")
+            .find(t)?.groupValues?.getOrNull(1).orEmpty()
+
         // ⓪ 进门先过支付闸 —— 万一前面导航出错停在了不该停的页面，直接退
         if (PayGuard.isDanger(allRawText())) {
             Logx.w("⚠ 进入判定时已在支付区（${PayGuard.hitMark(t)}），立即退出")
@@ -649,6 +658,7 @@ class WxFlow(private val svc: CheckService) {
     fun checkFriend(name: String): FriendStatus {
         Running.currentTarget = name
         Running.notifyUi()
+        lastWxid = ""
 
         // ★ 单个好友的硬预算：超过 90 秒就放弃，避免一个卡死的页面拖垮整轮扫描。
         //   注意：卡在 binder 调用里时无法中断，但调用一返回就会在这里被截住。
