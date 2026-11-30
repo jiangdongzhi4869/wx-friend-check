@@ -50,10 +50,18 @@ class Tagger(private val ctx: android.content.Context) {
             ensureTag(TAG_DELETED)
             ensureTag(TAG_BLOCKED)
 
-            for ((i, rec) in targets.withIndex()) {
+            // ★ 先读两个标签现有的成员，已在里面的不重复处理（否则会点掉标签）
+            val alreadyDeleted = loadTaggedNames(TAG_DELETED)
+            val alreadyBlocked = loadTaggedNames(TAG_BLOCKED)
+            val already = alreadyDeleted + alreadyBlocked
+            val todo = targets.filter { it.name !in already }
+            Logx.i("打标签：已在标签里的 ${already.size} 位跳过，本次处理 ${todo.size} 位")
+            if (todo.isEmpty()) return
+
+            for ((i, rec) in todo.withIndex()) {
                 if (!running) break
                 val query = if (rec.wxid.startsWith("wxid_")) rec.name else rec.wxid
-                Logx.i("打标签 ${i + 1}/${targets.size}：${rec.name}（搜索：$query）")
+                Logx.i("打标签 ${i + 1}/${todo.size}：${rec.name}（搜索：$query）")
                 if (tagOne(rec, query)) {
                     ok++
                     rec.tagged = true
@@ -256,6 +264,54 @@ class Tagger(private val ctx: android.content.Context) {
     }
 
     // ---------- 标签管理：有则复用，无则新建 ----------
+
+    /**
+     * 读某个标签当前的成员名单（通讯录 → 标签 → 点标签 → 成员列表）。
+     * 只与「异常好友名单」取交集，避免把页面杂物当成人名。
+     */
+    private fun loadTaggedNames(tagName: String): Set<String> {
+        val abnormalNames = Store.all()
+            .filter { it.status.isAbnormal }
+            .map { it.name }
+            .toSet()
+        if (!flow.gotoContactList()) return emptySet()
+        val entry = ops.findByText("标签", exact = true)
+        if (entry == null) {
+            Logx.w("读标签成员：找不到通讯录「标签」入口")
+            return emptySet()
+        }
+        ops.gestureClick(entry)
+        flow.sleep(1200)
+        if (!flow.waitUntil(2500) { flow.allText().contains("通讯录标签") }) {
+            Logx.w("读标签成员：打不开标签管理页")
+            backToContacts()
+            return emptySet()
+        }
+        val tagNode = ops.findByText(tagName, exact = true)
+        if (tagNode == null) {
+            Logx.w("读标签成员：找不到标签 $tagName")
+            backToContacts()
+            return emptySet()
+        }
+        ops.gestureClick(tagNode)
+        flow.sleep(1200)
+        val found = mutableSetOf<String>()
+        for (n in ops.currentNodes()) {
+            val t = n.text?.toString()?.trim().orEmpty()
+            if (t in abnormalNames) found.add(t)
+        }
+        backToContacts()
+        Logx.i("标签 $tagName 现有成员：${found.joinToString("、").ifEmpty { "无" }}")
+        return found
+    }
+
+    private fun backToContacts() {
+        repeat(3) {
+            if (flow.isContactList(flow.allText())) return
+            ops.back()
+            flow.sleep(350)
+        }
+    }
 
     private fun ensureTag(name: String) {
         if (!flow.gotoContactList()) {
