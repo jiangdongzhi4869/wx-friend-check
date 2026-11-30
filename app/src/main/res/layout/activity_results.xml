@@ -4,11 +4,16 @@
     android:layout_height="match_parent"
     android:background="#F5F6F8"
     android:fitsSystemWindows="true"
-    android:orientation="vertical"
-    android:paddingTop="16dp"
-    android:paddingBottom="16dp"
-    android:paddingStart="24dp"
-    android:paddingEnd="24dp">
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingTop="16dp"
+        android:paddingBottom="16dp"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -163,5 +168,5 @@
             android:paddingTop="4dp"
             android:paddingBottom="4dp" />
     </ScrollView>
-
+    </LinearLayout>
 </LinearLayout>
