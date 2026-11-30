@@ -1,0 +1,31 @@
+# ---- Android / Gradle ----
+.gradle/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# ---- IDE ----
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.DS_Store
+
+# ---- 签名与密钥（绝对不要提交） ----
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+
+# ---- 运行产物 ----
+*.log
+*.hprof

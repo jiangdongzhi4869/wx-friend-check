@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">微信单向好友检测</string>
+    <string name="service_label">微信单向好友检测</string>
+    <string name="accessibility_desc">用于自动逐个打开微信好友的转账页面，判断对方是否已删除或拉黑你。不会真实转账，不会发送任何消息，所有数据只保存在本机。</string>
+</resources>

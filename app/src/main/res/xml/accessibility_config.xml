@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  无障碍服务配置。
+  关键点：
+  1. typeAllMask —— 微信版本更新频繁，页面类名/id 都可能变，
+     所以不靠特定事件类型触发，而是每次窗口变化就重新抓根节点、按页面特征判断。
+     这正是「真实好友」原作者的做法（脱壳可见其只监听窗口变化）。
+  2. flagRetrieveInteractiveWindows —— 取所有可交互窗口，
+     微信的弹窗有时在独立 window 里，不取就抓不到。
+  3. flagReportViewIds —— 需要 resource-id 定位节点。
+  4. canPerformGestures —— 必需。微信对「转账」按钮禁掉了 ACTION_CLICK，
+     只能用手势点击（dispatchGesture）绕过去。
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeAllMask"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault|flagReportViewIds|flagRetrieveInteractiveWindows|flagIncludeNotImportantViews"
+    android:canPerformGestures="true"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/accessibility_desc"
+    android:notificationTimeout="50" />

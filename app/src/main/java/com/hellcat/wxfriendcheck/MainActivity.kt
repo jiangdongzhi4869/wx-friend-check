@@ -1,0 +1,215 @@
+package com.hellcat.wxfriendcheck
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.widget.Button
+import android.widget.EditText
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
+import java.io.File
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var tvPerm: TextView
+    private lateinit var tvProgress: TextView
+    private lateinit var tvStat: TextView
+    private lateinit var tvLog: TextView
+    private lateinit var btnPerm: Button
+    private lateinit var btnStart: Button
+    private lateinit var btnPause: Button
+    private lateinit var btnStop: Button
+    private lateinit var etLimit: EditText
+    private lateinit var etDelay: EditText
+
+    private var scanner: Scanner? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+
+        tvPerm = findViewById(R.id.tvPerm)
+        tvProgress = findViewById(R.id.tvProgress)
+        tvStat = findViewById(R.id.tvStat)
+        tvLog = findViewById(R.id.tvLog)
+        btnPerm = findViewById(R.id.btnPerm)
+        btnStart = findViewById(R.id.btnStart)
+        btnPause = findViewById(R.id.btnPause)
+        btnStop = findViewById(R.id.btnStop)
+        etLimit = findViewById(R.id.etLimit)
+        etDelay = findViewById(R.id.etDelay)
+
+        Store.load(this)
+
+        btnPerm.setOnClickListener { openAccessibilitySettings() }
+
+        btnStart.setOnClickListener {
+            if (Running.service == null) {
+                Toast.makeText(this, "请先开启无障碍权限", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (Running.running) {
+                Toast.makeText(this, "正在运行中", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            confirmStart()
+        }
+
+        btnPause.setOnClickListener {
+            Running.paused = !Running.paused
+            btnPause.text = if (Running.paused) "继续" else "暂停"
+            Toast.makeText(
+                this,
+                if (Running.paused) "已暂停（当前好友检测完后停住）" else "继续",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        btnStop.setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("停止检测")
+                .setMessage("停止后已检测的结果会保留，下次可以接着跑。确定停止？")
+                .setPositiveButton("停止") { _, _ ->
+                    Running.requestStop()
+                    Toast.makeText(this, "正在停止…", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("取消", null)
+                .show()
+        }
+
+        findViewById<Button>(R.id.btnExportCsv).setOnClickListener {
+            if (Store.total() == 0) {
+                Toast.makeText(this, "还没有结果", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val f = Store.exportCsv(this)
+            share(f)
+        }
+
+        findViewById<Button>(R.id.btnExportTxt).setOnClickListener {
+            if (Store.total() == 0) {
+                Toast.makeText(this, "还没有结果", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val f = Store.exportAbnormal(this)
+            showAbnormal(f)
+        }
+
+        Running.listener = { runOnUiThread { refreshUi() } }
+        Logx.listener = { runOnUiThread { appendLog(it) } }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshUi()
+        tvLog.text = Logx.dump()
+    }
+
+    private fun refreshUi() {
+        val on = Running.service != null
+        tvPerm.text = if (on) "无障碍服务：已开启 ✓" else "无障碍服务：未开启"
+        tvPerm.setTextColor(if (on) 0xFF1AAD19.toInt() else 0xFFD93025.toInt())
+        btnPerm.text = if (on) "无障碍已开启" else "去开启无障碍权限"
+
+        tvProgress.text = when {
+            Running.running && Running.paused -> "已暂停 · 当前：${Running.currentTarget}"
+            Running.running -> "检测中 · ${Running.currentTarget}"
+            else -> "未开始"
+        }
+
+        val n = Store.countBy(FriendStatus.NORMAL)
+        val d = Store.countBy(FriendStatus.DELETED)
+        val b = Store.countBy(FriendStatus.BLOCKED)
+        val a = Store.countBy(FriendStatus.ACCOUNT_ABNORMAL)
+        val f = Store.countBy(FriendStatus.FAILED)
+        val u = Store.countBy(FriendStatus.UNKNOWN)
+        tvStat.text = "共 ${Store.total()} ｜ 正常 $n ｜ 已删除 $d ｜ 已拉黑 $b ｜ 账号异常 $a ｜ 失败 $f ｜ 未判定 $u"
+
+        btnStart.isEnabled = !Running.running
+        btnPause.isEnabled = Running.running
+        btnStop.isEnabled = Running.running
+    }
+
+    private fun appendLog(line: String) {
+        tvLog.append(line)
+        tvLog.append("\n")
+    }
+
+    private fun openAccessibilitySettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            Toast.makeText(this, "找到「微信单向好友检测」并打开", Toast.LENGTH_LONG).show()
+        } catch (t: Throwable) {
+            Toast.makeText(this, "打不开设置：${t.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun confirmStart() {
+        val limit = etLimit.text.toString().trim().toIntOrNull() ?: 0
+        val delay = etDelay.text.toString().trim().toLongOrNull() ?: 600L
+
+        if (delay < 300) {
+            Toast.makeText(this, "间隔太短容易点错人，请设 300 以上", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("确认开始检测")
+            .setMessage(
+                """
+                即将开始自动检测。
+
+                • 会逐个打开好友的转账页并输入 0.01 元
+                • 不会真实转账，不会要求支付密码
+                • 对方不会收到任何提示
+                • 建议插电、别锁屏、别打断
+
+                本次：${if (limit == 0) "全部好友" else "前 $limit 位"}
+                单步间隔：${delay}ms
+
+                预计每个好友 5~15 秒。
+                """.trimIndent()
+            )
+            .setPositiveButton("开始") { _, _ ->
+                Running.reset()
+                Running.limit = limit
+                Running.stepDelayMs = delay
+                Store.clear()
+                Store.startedAt.let { }
+                scanner = Scanner(this).also { it.start() }
+                refreshUi()
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun share(f: File) {
+        try {
+            val uri: Uri = FileProvider.getUriForFile(
+                this, "$packageName.fileprovider", f
+            )
+            val i = Intent(Intent.ACTION_SEND).apply {
+                type = "text/csv"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, f.name)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(i, "导出 CSV"))
+        } catch (t: Throwable) {
+            Toast.makeText(this, "导出失败：${t.message}\n文件在 ${f.absolutePath}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showAbnormal(f: File) {
+        AlertDialog.Builder(this)
+            .setTitle("异常好友名单")
+            .setMessage(f.readText())
+            .setPositiveButton("分享") { _, _ -> share(f) }
+            .setNegativeButton("关闭", null)
+            .show()
+    }
+}

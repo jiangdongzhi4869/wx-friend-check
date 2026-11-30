@@ -1,0 +1,145 @@
+package com.hellcat.wxfriendcheck
+
+import android.content.Context
+
+/**
+ * 批量扫描调度器。
+ *
+ * 遍历策略（重要，决定不会漏人/重复）：
+ *   1. 进入通讯录，从顶部开始，把「当前屏可见的项」按顺序处理掉。
+ *   2. 处理完当前屏，就往下「分页」滚动一屏，重新收集。
+ *   3. 用「已处理集合」去重 —— 滚动时上下屏会有重叠，去重靠昵称。
+ *   4. 滚到底（内容不再变化且没新名字）就结束。
+ *
+ * 不用「直接跳到第 N 个」的方式，因为微信通讯录没有稳定的索引 API，
+ * 而且跳转会打乱滚动位置。
+ *
+ * 断点续跑：每检测完一个就落盘，重开 App 能接着来。
+ */
+class Scanner(private val ctx: Context) {
+
+    private val done = HashSet<String>()
+
+    @Volatile private var flow: WxFlow? = null
+
+    fun start() {
+        val svc = Running.service
+        if (svc == null) {
+            Logx.e("无障碍服务未连接，无法开始")
+            return
+        }
+        val f = WxFlow(svc)
+        flow = f
+
+        Thread({
+            try {
+                runScan(f)
+            } catch (t: Throwable) {
+                Logx.e("扫描异常终止", t)
+            } finally {
+                Running.running = false
+                Store.save(ctx)
+                Running.notifyUi()
+                Logx.i("扫描结束，共 ${Store.total()} 条结果")
+            }
+        }, "WxScan").start()
+    }
+
+    private fun runScan(f: WxFlow) {
+        Running.running = true
+        Running.stopRequested = false
+        Running.paused = false
+
+        if (Store.total() == 0) Store.begin()
+
+        if (!f.ensureWechat()) {
+            Logx.e("无法打开微信")
+            return
+        }
+        if (!f.gotoContactList()) {
+            Logx.e("进不了通讯录")
+            return
+        }
+
+        // 已有结果视为已处理，支持续跑
+        Store.all().forEach { done.add(it.name) }
+        if (done.isNotEmpty()) Logx.i("续跑：跳过已检测的 ${done.size} 位")
+
+        var round = 0
+        var lastNames: List<String> = emptyList()
+        var idleRounds = 0
+
+        while (!Running.stopRequested) {
+            round++
+            // 回到通讯录顶层再收集，避免滚动位置漂移
+            if (!f.gotoContactList()) {
+                Logx.w("第 $round 轮回不到通讯录，重试")
+                f.sleep(1000)
+                continue
+            }
+
+            val names = f.visibleContacts().filter { it !in done }
+            Logx.i("第 $round 轮：本屏待测 ${names.size} 位")
+
+            if (names.isEmpty()) {
+                // 本屏都测过了，往下滚
+                if (names.isEmpty() && lastNames.isNotEmpty()) idleRounds++
+                if (idleRounds >= 3) {
+                    Logx.i("连续 3 轮没有新好友，认为已到底")
+                    break
+                }
+                val before = f.visibleContacts()
+                if (!f.scrollDown()) {
+                    Logx.i("已滚到底")
+                    break
+                }
+                f.sleep(800)
+                val after = f.visibleContacts()
+                if (before == after) {
+                    idleRounds++
+                    if (idleRounds >= 3) {
+                        Logx.i("内容不再变化，认为已到底")
+                        break
+                    }
+                }
+                continue
+            }
+            lastNames = names
+            idleRounds = 0
+
+            for (name in names) {
+                if (Running.stopRequested) break
+                while (Running.paused && !Running.stopRequested) f.sleep(150)
+
+                if (Running.limit > 0 && done.size >= Running.limit) {
+                    Logx.i("已达到上限 ${Running.limit}，停止")
+                    Running.stopRequested = true
+                    break
+                }
+
+                Running.progressDone = done.size
+                Running.lastStatusText = "正在检测：$name"
+                Running.notifyUi()
+
+                val st = f.checkFriend(name)
+                done.add(name)
+                Store.put(
+                    FriendRecord(
+                        name = name,
+                        status = st,
+                        checkedAt = System.currentTimeMillis(),
+                    )
+                )
+                Store.save(ctx)
+                Running.progressDone = done.size
+                Running.lastStatusText = "$name → ${st.label}"
+                Running.notifyUi()
+                Logx.i("结果：$name = ${st.label}")
+
+                f.sleepInterruptible(Running.stepDelayMs)
+            }
+        }
+
+        if (Running.stopRequested) Logx.w("已被用户停止")
+    }
+}
