@@ -195,7 +195,7 @@ class WxFlow(private val svc: CheckService) {
             //   就必须点「微信」tab 回去，不能按 BACK。
             if (hasTabBar(t)) {
                 val wxTab = ops.findByText(tabWords[0], exact = true)
-                if (wxTab != null && (ops.click(wxTab) || rollUpAndClick(wxTab))) {
+                if (wxTab != null && rollUpAndClick(wxTab)) {
                     sleep(600)
                 }
                 return@repeat
@@ -231,7 +231,7 @@ class WxFlow(private val svc: CheckService) {
         // ★ 2026-11-30 实机修正：底部 tab 的文字控件（rid=icon_tv）本身不可点击，
         //   可点的是上两层容器（rid=nvt）。直接 ACTION_CLICK 返回 false，
         //   必须沿父链找可点祖先，再不行用手势点坐标。
-        val clicked = ops.click(node) || rollUpAndClick(node)
+        val clicked = rollUpAndClick(node)
         if (!clicked) Logx.w("通讯录入口点不动")
         sleep(700)
 
@@ -239,9 +239,7 @@ class WxFlow(private val svc: CheckService) {
         val ok = waitUntil(3000) { isContactList(allText()) }
         if (!ok) {
             // 再点一次（首次进入有时候没反应）
-            ops.findByText(WxTexts.CONTACTS_TAB)?.let {
-                if (!ops.click(it)) rollUpAndClick(it)
-            }
+            ops.findByText(WxTexts.CONTACTS_TAB)?.let { rollUpAndClick(it) }
             sleep(900)
         }
         return isContactList(allText())
@@ -272,13 +270,16 @@ class WxFlow(private val svc: CheckService) {
     }
 
     /**
-     * 先找可点祖先做 ACTION_CLICK，不行再手势点名字坐标。
-     * 通讯录条目点不开是最常见的失败点，这里给两层保险。
+     * 优先用手势点节点坐标，失败再退回可点祖先的 ACTION_CLICK。
+     *
+     * ★ 2026-11-30 改为手势优先：performAction 是一次同步 binder 调用，
+     *   微信页面还在加载时会把检测线程卡住几十秒甚至更久（实测卡过 105 秒）。
+     *   dispatchGesture 只是派发事件、不等待微信处理，不会卡线程。
      */
     private fun rollUpAndClick(node: AccessibilityNodeInfo): Boolean {
+        if (ops.gestureClick(node)) return true
         clickableAncestor(node)?.let { if (ops.click(it)) return true }
-        // 最后手段：手势点名字中心（坐标一定落在那一行里）
-        return ops.gestureClick(node)
+        return false
     }
 
     fun scrollDown(): Boolean {
@@ -334,7 +335,10 @@ class WxFlow(private val svc: CheckService) {
     private val systemEntries = setOf(
         "新的朋友", "仅聊天的朋友", "群聊", "标签", "公众号", "服务号",
         "通讯录", "微信", "发现", "我", "搜索", "企业微信联系人", "已注销用户",
-        "企业微信通知", "我的企业及企业联系人", "公众号文章"
+        "企业微信通知", "我的企业及企业联系人", "公众号文章",
+        // 微信内置的系统联系人，不是好友，检测必然失败
+        "微信团队", "文件传输助手", "微信支付", "服务通知", "QQ邮件提醒",
+        "通讯录安全助手", "语音提醒", "服务号安全助手", "公众号安全助手"
     )
 
     /** 点开某个好友，进入可转账的位置（聊天页）。 */
@@ -358,7 +362,7 @@ class WxFlow(private val svc: CheckService) {
         val dbg = android.graphics.Rect()
         node.getBoundsInScreen(dbg)
         Logx.i("点击 $name：bounds=$dbg nodeClick=${node.isClickable} 标题=${topTitle()}")
-        val clicked = ops.click(node) || rollUpAndClick(node)
+        val clicked = rollUpAndClick(node)
         if (!clicked) {
             Logx.w("点不开 $name")
             return false
@@ -368,27 +372,38 @@ class WxFlow(private val svc: CheckService) {
         val t = allText()
         if (isChatting(t)) return true
 
-        if (isProfile(t)) {
-            // 资料页 → 点「发消息」
-            val send = ops.findByText(WxTexts.SEND_MESSAGE)
-            if (send == null) {
-                Logx.w("资料页找不到发消息按钮")
+        // ★ 2026-11-30：点好友后可能停在意外页面（实测进过朋友圈个人页）。
+        //   只要不是「资料页 / 聊天页」，立刻退回通讯录，避免后面连续失败。
+        if (!isProfile(t)) {
+            Logx.w("点 $name 后停在意外页面，退回通讯录")
+            returnToContactList()
+            return false
+        }
+
+        // 资料页 → 点「发消息」
+        val send = ops.findByText(WxTexts.SEND_MESSAGE)
+        if (send == null) {
+            Logx.w("资料页找不到发消息按钮")
+            returnToContactList()
+            return false
+        }
+        // ★ 手势点坐标最稳
+        val sent = rollUpAndClick(send)
+        if (!sent || !waitUntil(3000) { isChatting(allText()) }) {
+            // 再点一次
+            ops.findByText(WxTexts.SEND_MESSAGE)?.let { rollUpAndClick(it) }
+            if (!waitUntil(2500) { isChatting(allText()) }) {
+                Logx.w("进不去聊天页")
+                returnToContactList()
                 return false
             }
-            // ★ 同上：发消息也是 TextView 不可点，要点父容器或用坐标手势
-            val sent = ops.click(send) || rollUpAndClick(send)
-            if (!sent || !waitUntil(3000) { isChatting(allText()) }) {
-                // 再点一次
-                ops.findByText(WxTexts.SEND_MESSAGE)?.let {
-                    if (!ops.click(it)) rollUpAndClick(it)
-                }
-                if (!waitUntil(2500) { isChatting(allText()) }) {
-                    Logx.w("进不去聊天页")
-                    return false
-                }
-            }
         }
-        return isChatting(allText())
+        val inChat = isChatting(allText())
+        if (!inChat) {
+            Logx.w("$name 最终不在聊天页")
+            returnToContactList()
+        }
+        return inChat
     }
 
     /** 功能面板的真实标签（实测：相册/拍摄/视频通话/位置/红包/转账/收藏/个人名片）。 */
@@ -437,7 +452,7 @@ class WxFlow(private val svc: CheckService) {
             return false
         }
         if (!panelOpened()) {
-            ops.click(moreNode) || rollUpAndClick(moreNode)
+            rollUpAndClick(moreNode)
             sleep(700)
         }
 
@@ -524,7 +539,7 @@ class WxFlow(private val svc: CheckService) {
         ops.gestureClick(btn)
 
         // ③ 读结果。密码页可能在几百毫秒后就出现，轮询间隔要短。
-        val deadline = System.currentTimeMillis() + 6000
+        val deadline = System.currentTimeMillis() + 9000
         while (System.currentTimeMillis() < deadline) {
             val now = allText()
 
@@ -551,7 +566,7 @@ class WxFlow(private val svc: CheckService) {
             }
             sleep(150)
         }
-        Logx.w("6 秒内没等到明确结果")
+        Logx.w("9 秒内没等到明确结果")
         // 超时也先确保没停在支付区
         if (PayGuard.isDanger(allText())) {
             Logx.w("⚠ 超时复查发现支付区，退出")
@@ -581,9 +596,7 @@ class WxFlow(private val svc: CheckService) {
     fun dismissDialog() {
         val t = allText()
         if (t.contains(WxTexts.I_KNOW)) {
-            ops.findByText(WxTexts.I_KNOW)?.let {
-                if (!ops.click(it)) rollUpAndClick(it)
-            }
+            ops.findByText(WxTexts.I_KNOW)?.let { rollUpAndClick(it) }
             sleep(400)
         }
     }
@@ -598,7 +611,7 @@ class WxFlow(private val svc: CheckService) {
             // ★ 主框架内不要按 BACK（会退出微信），点「通讯录」tab
             if (hasTabBar(t)) {
                 val tab = ops.findByText(WxTexts.CONTACTS_TAB, exact = true)
-                if (tab != null && (ops.click(tab) || rollUpAndClick(tab))) {
+                if (tab != null && rollUpAndClick(tab)) {
                     sleep(700)
                     if (isContactList(allText())) return true
                 }
@@ -616,6 +629,11 @@ class WxFlow(private val svc: CheckService) {
     fun checkFriend(name: String): FriendStatus {
         Running.currentTarget = name
         Running.notifyUi()
+
+        // ★ 单个好友的硬预算：超过 90 秒就放弃，避免一个卡死的页面拖垮整轮扫描。
+        //   注意：卡在 binder 调用里时无法中断，但调用一返回就会在这里被截住。
+        val startedAt = System.currentTimeMillis()
+        fun overtime(): Boolean = System.currentTimeMillis() - startedAt > 90_000
 
         if (!ensureWechat()) return FriendStatus.FAILED
 
@@ -637,8 +655,20 @@ class WxFlow(private val svc: CheckService) {
             return FriendStatus.FAILED
         }
 
+        if (overtime()) {
+            Logx.w("$name 处理超过 90 秒，放弃")
+            returnToContactList()
+            return FriendStatus.FAILED
+        }
+
         if (!openTransferPage()) {
             Logx.w("$name 进不了转账页")
+            return FriendStatus.FAILED
+        }
+
+        if (overtime()) {
+            Logx.w("$name 处理超过 90 秒，放弃")
+            returnToContactList()
             return FriendStatus.FAILED
         }
 
