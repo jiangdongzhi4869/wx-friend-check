@@ -177,7 +177,7 @@ class MainActivity : AppCompatActivity() {
         scrollLogToBottom()
     }
 
-    /** 日志自动滚到最新一行。 */
+    /** 日志自动滚到最新一行（仍可手动往上翻）。 */
     private fun scrollLogToBottom() {
         svLog.post { svLog.fullScroll(android.view.View.FOCUS_DOWN) }
     }
