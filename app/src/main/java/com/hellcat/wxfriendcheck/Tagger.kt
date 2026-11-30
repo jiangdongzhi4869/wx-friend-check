@@ -107,9 +107,19 @@ class Tagger {
         }
         ops.gestureClick(node)
         flow.sleep(1200)
+
+        // ★ 2026-11-30 实测：点击搜索结果进的是「聊天页」，不是资料页。
+        //   聊天页里点对方头像才能进资料页。
+        if (!flow.allText().contains(rec.wxid)) {
+            val avatar = ops.findByDesc("${rec.name}头像", contains = true)
+            if (avatar != null) {
+                ops.gestureClick(avatar)
+                flow.sleep(1200)
+            }
+        }
         val t = flow.allText()
-        if (!t.contains(rec.wxid) && !t.contains(rec.name)) {
-            Logx.w("打标签：打开的不是 ${rec.name} 的资料页，跳过")
+        if (!t.contains(rec.wxid)) {
+            Logx.w("打标签：没进到 ${rec.name} 的资料页，跳过")
             return false
         }
         return true
