@@ -151,18 +151,51 @@ class WxFlow(private val svc: CheckService) {
     // ---------- 导航 ----------
 
     fun backToMainTab(maxTries: Int = 6): Boolean {
-        repeat(maxTries) {
-            if (!Running.stopRequested) {
-                if (isMainTabBar(allText()) && !isRemittance(allText())) {
-                    return true
-                }
-                ops.back()
-                sleep(450)
+        // ★ 2026-11-30 实机教训（血泪）：
+        //   微信刚被拉起时界面还没加载完，此时 isMainTabBar() 返回 false，
+        //   原逻辑就立刻按 BACK —— 而 BACK 在「微信还没进首页」时
+        //   等于**直接退出微信回到桌面**，整个流程就此崩溃。
+        //   日志证据：result=2 拉起成功，4 秒后前台变回 miui.home.launcher。
+        //
+        //   修法：
+        //   1. 先等微信界面稳定（能抓到微信的节点）再判断
+        //   2. 按 BACK 之前**必须确认当前仍在微信内**，否则先把微信拉回来
+
+        // 第一次调用时给微信留出冷启动时间
+        if (!inWechat()) {
+            if (!ensureWechat()) {
+                Logx.w("backToMainTab：微信不在前台且拉不回来")
+                return false
             }
         }
-        // 兜底：重新拉起微信
+        // 等界面真的画出来（最多 4 秒）
+        waitUntil(4000) {
+            val t = runCatching { allText() }.getOrDefault("")
+            t.isNotBlank() && hasTabBar(t)
+        }
+
+        repeat(maxTries) {
+            if (Running.stopRequested) return false
+
+            val t = runCatching { allText() }.getOrDefault("")
+            if (isMainTabBar(t) && !isRemittance(t)) return true
+
+            // ★ 关键保护：不在微信里就绝不按 BACK（按了就是退桌面）
+            if (!inWechat()) {
+                Logx.w("backToMainTab：已不在微信内，重新拉起")
+                if (!ensureWechat()) return false
+                sleep(900)
+                return@repeat
+            }
+
+            ops.back()
+            sleep(500)
+        }
+
+        // 兜底：重新拉起微信再判断
+        Logx.w("backToMainTab：重试用尽，重新拉起微信")
         svc.launchWechat()
-        sleep(1200)
+        sleep(1500)
         return isMainTabBar(allText())
     }
 
