@@ -150,7 +150,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmStart() {
         val limit = etLimit.text.toString().trim().toIntOrNull() ?: 0
-        val delay = etDelay.text.toString().trim().toLongOrNull() ?: 600L
+        val delay = etDelay.text.toString().trim().toLongOrNull() ?: 300L
 
         if (delay < 300) {
             Toast.makeText(this, "间隔太短容易点错人，请设 300 以上", Toast.LENGTH_LONG).show()
@@ -178,8 +178,9 @@ class MainActivity : AppCompatActivity() {
                 Running.reset()
                 Running.limit = limit
                 Running.stepDelayMs = delay
-                Store.clear()
-                Store.startedAt.let { }
+                // ★ 不再无脑清空：保留已有结果，扫描时自动跳过已检测的好友（断点续跑）。
+                //   要彻底重来，请在系统设置里清除本应用的数据。
+                if (Store.total() == 0) Store.begin()
                 scanner = Scanner(this).also { it.start() }
                 refreshUi()
             }

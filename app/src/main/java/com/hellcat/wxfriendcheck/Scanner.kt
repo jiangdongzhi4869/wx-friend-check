@@ -20,6 +20,9 @@ class Scanner(private val ctx: Context) {
 
     private val done = HashSet<String>()
 
+    /** 最近一次「有进展」的时间戳（毫秒），用于卡住检测。 */
+    private val lastBeat = java.util.concurrent.atomic.AtomicLong(0)
+
     @Volatile private var flow: WxFlow? = null
 
     fun start() {
@@ -49,6 +52,23 @@ class Scanner(private val ctx: Context) {
         Running.running = true
         Running.stopRequested = false
         Running.paused = false
+        lastBeat.set(System.currentTimeMillis())
+
+        // 卡住检测：30 秒没有任何进展就报一次，方便判断是慢还是真卡死
+        Thread({
+            while (Running.running) {
+                try {
+                    Thread.sleep(30_000)
+                } catch (_: InterruptedException) {
+                    break
+                }
+                if (!Running.running) break
+                val silent = System.currentTimeMillis() - lastBeat.get()
+                if (silent >= 30_000) {
+                    Logx.w("仍在处理 ${Running.currentTarget}：${silent / 1000} 秒没有进展")
+                }
+            }
+        }, "WxWatch").start()
 
         if (Store.total() == 0) Store.begin()
 
@@ -61,9 +81,18 @@ class Scanner(private val ctx: Context) {
             return
         }
 
-        // 已有结果视为已处理，支持续跑
-        Store.all().forEach { done.add(it.name) }
+        // ★ 必须先回到列表顶端，否则会漏掉当前屏上方的好友
+        Logx.i("回到通讯录顶部…")
+        f.scrollToTop()
+
+        // 已有结果视为已处理，支持续跑；
+        // ★ 失败 / 无法判定的不跳过，下次自动重查（否则一旦快速失败就永久记为失败）
+        val all = Store.all()
+        all.filter { it.status != FriendStatus.FAILED && it.status != FriendStatus.UNKNOWN }
+            .forEach { done.add(it.name) }
+        val retry = all.count { it.status == FriendStatus.FAILED || it.status == FriendStatus.UNKNOWN }
         if (done.isNotEmpty()) Logx.i("续跑：跳过已检测的 ${done.size} 位")
+        if (retry > 0) Logx.i("本次会重查上次失败/无法判定的 $retry 位")
 
         var round = 0
         var lastNames: List<String> = emptyList()
@@ -79,6 +108,7 @@ class Scanner(private val ctx: Context) {
             }
 
             val names = f.visibleContacts().filter { it !in done }
+            lastBeat.set(System.currentTimeMillis())
             // 诊断：连标题一起打印，确认采集时确实在通讯录页
             Logx.i("第 $round 轮：标题=${f.topTitle()} 本屏待测 ${names.size} 位：${names.take(10).joinToString(" | ")}")
 
@@ -136,6 +166,7 @@ class Scanner(private val ctx: Context) {
                 Running.lastStatusText = "$name → ${st.label}"
                 Running.notifyUi()
                 Logx.i("结果：$name = ${st.label}")
+                lastBeat.set(System.currentTimeMillis())
 
                 f.sleepInterruptible(Running.stepDelayMs)
             }

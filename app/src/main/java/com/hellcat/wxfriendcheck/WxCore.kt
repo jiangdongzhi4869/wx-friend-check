@@ -264,8 +264,22 @@ class NodeOps(private val service: CheckService) {
         return null
     }
 
-    /** 页面所有可见文案的合并文本。用于快速判断弹窗类型。 */
+    /**
+     * 屏幕内可见文案的合并文本（页面判断用）。
+     * ★ 2026-11-30：微信会把离屏 tab 页也挂在树里，用全树文字判断页面会误判。
+     */
     fun allText(): String {
+        val sb = StringBuilder()
+        for (n in currentNodes()) {
+            if (!isOnScreen(n)) continue
+            n.text?.toString()?.let { if (it.isNotBlank()) sb.append(it).append('\n') }
+            n.contentDescription?.toString()?.let { if (it.isNotBlank()) sb.append(it).append('\n') }
+        }
+        return sb.toString()
+    }
+
+    /** 全树文字（含离屏页面），只给支付安全闸用 —— 宁可多报，不漏报。 */
+    fun allRawText(): String {
         val sb = StringBuilder()
         for (n in currentNodes()) {
             n.text?.toString()?.let { if (it.isNotBlank()) sb.append(it).append('\n') }
@@ -324,6 +338,30 @@ class NodeOps(private val service: CheckService) {
                 },
                 null
             )
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /** 屏幕中间从上往下滑一屏（列表回到顶部）。 */
+    fun swipeDown(): Boolean {
+        val dm = service.resources.displayMetrics
+        val x = dm.widthPixels / 2f
+        val y1 = dm.heightPixels * 0.38f
+        val y2 = dm.heightPixels * 0.78f
+        return try {
+            val path = android.graphics.Path().apply {
+                moveTo(x, y1)
+                lineTo(x, y2)
+            }
+            val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(
+                path, 0L, 350L
+            )
+            val gesture = android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(stroke)
+                .build()
+            service.dispatchGesture(gesture, null, null)
             true
         } catch (_: Throwable) {
             false

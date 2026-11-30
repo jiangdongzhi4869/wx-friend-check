@@ -42,6 +42,9 @@ class WxFlow(private val svc: CheckService) {
 
     fun allText(): String = runCatching { ops.allText() }.getOrDefault("")
 
+    /** 全树文字（含离屏），只给支付安全闸用。 */
+    fun allRawText(): String = runCatching { ops.allRawText() }.getOrDefault("")
+
     fun inWechat(): Boolean = svc.foregroundPackage() == CheckService.PKG_WECHAT
 
     fun ensureWechat(): Boolean {
@@ -196,13 +199,13 @@ class WxFlow(private val svc: CheckService) {
             if (hasTabBar(t)) {
                 val wxTab = ops.findByText(tabWords[0], exact = true)
                 if (wxTab != null && rollUpAndClick(wxTab)) {
-                    sleep(600)
+                    sleep(250)
                 }
                 return@repeat
             }
 
             ops.back()
-            sleep(500)
+            sleep(250)
         }
 
         // 兜底：重新拉起微信再判断
@@ -233,14 +236,13 @@ class WxFlow(private val svc: CheckService) {
         //   必须沿父链找可点祖先，再不行用手势点坐标。
         val clicked = rollUpAndClick(node)
         if (!clicked) Logx.w("通讯录入口点不动")
-        sleep(700)
 
         // 通讯录页可能要点一次才加载
         val ok = waitUntil(3000) { isContactList(allText()) }
         if (!ok) {
             // 再点一次（首次进入有时候没反应）
             ops.findByText(WxTexts.CONTACTS_TAB)?.let { rollUpAndClick(it) }
-            sleep(900)
+            waitUntil(2000) { isContactList(allText()) }
         }
         return isContactList(allText())
     }
@@ -286,6 +288,22 @@ class WxFlow(private val svc: CheckService) {
         // ★ 2026-11-30 实机：ACTION_SCROLL_FORWARD 在微信通讯录上不可靠
         //   （可能作用到外层 ViewPager，列表不动）。改用手势上滑。
         return ops.swipeUp()
+    }
+
+    /**
+     * 把通讯录滚回最顶端。
+     * ★ 扫描开始时必须调用：列表可能停在底部，否则当前屏上方的好友会被漏掉。
+     */
+    fun scrollToTop() {
+        var last = ""
+        repeat(40) {
+            val cur = visibleContacts().joinToString("|")
+            if (cur == last) return
+            last = cur
+            if (!ops.swipeDown()) return
+            sleep(450)
+        }
+        Logx.w("滚回顶部超过 40 次，可能没到顶")
     }
 
     // ---------- 单个好友检测 ----------
@@ -367,7 +385,11 @@ class WxFlow(private val svc: CheckService) {
             Logx.w("点不开 $name")
             return false
         }
-        sleep(750)
+        // ★ 提速：不再固定等 750ms，页面一出来就走（最多等 2 秒）
+        waitUntil(2000) {
+            val now = allText()
+            isChatting(now) || isProfile(now)
+        }
 
         val t = allText()
         if (isChatting(t)) return true
@@ -453,7 +475,6 @@ class WxFlow(private val svc: CheckService) {
         }
         if (!panelOpened()) {
             rollUpAndClick(moreNode)
-            sleep(700)
         }
 
         // 2. ★ 必须确认面板真的弹开，否则什么都不点（防误点聊天里的卡片）
@@ -470,15 +491,12 @@ class WxFlow(private val svc: CheckService) {
         }
         // ★ 微信对转账按钮禁用了 ACTION_CLICK，必须手势点击
         ops.gestureClick(transfer)
-        sleep(900)
 
         if (!waitUntil(4000) { isRemittance(allText()) }) {
             // 只允许再点一次面板里的同一个图标，绝不回退到全页文字搜索
             transfer = findPanelItem(WxTexts.TRANSFER)
-            if (transfer != null) {
-                ops.gestureClick(transfer)
-                sleep(900)
-            }
+            if (transfer != null) ops.gestureClick(transfer)
+            waitUntil(3000) { isRemittance(allText()) }
         }
         return isRemittance(allText())
     }
@@ -491,14 +509,16 @@ class WxFlow(private val svc: CheckService) {
         val t = allText()
 
         // ⓪ 进门先过支付闸 —— 万一前面导航出错停在了不该停的页面，直接退
-        if (PayGuard.isDanger(t)) {
+        if (PayGuard.isDanger(allRawText())) {
             Logx.w("⚠ 进入判定时已在支付区（${PayGuard.hitMark(t)}），立即退出")
             escapePaymentArea()
             return FriendStatus.UNKNOWN
         }
 
         // ① 昵称后带星号真名 → 正常好友，不用转账
-        if (t.contains(WxTexts.REALNAME_MARK)) {
+        // ★ 2026-11-30：真名回显可能比页面晚出来，在昵称页多等一会儿（最多 2 秒，
+        //   相当于原来一步等待的双倍）再决定，避免有真名的好友被多走一遍 0.01 转账。
+        if (waitUntil(2000) { allText().contains(WxTexts.REALNAME_MARK) }) {
             Logx.i("昵称后含真名 → 正常")
             return FriendStatus.NORMAL
         }
@@ -512,7 +532,7 @@ class WxFlow(private val svc: CheckService) {
         }
 
         // ★ 输入金额前再过一次闸：输金额是安全动作，但页面若已在支付区就不该继续
-        if (PayGuard.isDanger(allText())) {
+        if (PayGuard.isDanger(allRawText())) {
             Logx.w("⚠ 输入前检测到支付区，退出")
             escapePaymentArea()
             return FriendStatus.UNKNOWN
@@ -529,7 +549,8 @@ class WxFlow(private val svc: CheckService) {
 
         // ★★ 点击转账前的最后一道闸 —— 这是防止误点支付的关键
         //    只在「确认还在转账金额页」且「没有支付验证特征」时才允许这一下点击
-        if (!isRemittance(allText()) || PayGuard.isDanger(allText())) {
+        val gateText = allText()
+        if (!isRemittance(gateText) || PayGuard.isDanger(allRawText())) {
             Logx.w("⚠ 点击前页面已不在转账页或已进支付区，取消点击")
             escapePaymentArea()
             return FriendStatus.UNKNOWN
@@ -544,7 +565,7 @@ class WxFlow(private val svc: CheckService) {
             val now = allText()
 
             // ★ 支付闸优先：任何支付验证特征一律先处理，不再看别的条件
-            if (PayGuard.isDanger(now)) {
+            if (PayGuard.isDanger(allRawText())) {
                 Logx.i("检测到支付密码页（${PayGuard.hitMark(now)}）→ 判决为正常好友，立即退出")
                 escapePaymentArea()
                 return FriendStatus.NORMAL
@@ -568,7 +589,7 @@ class WxFlow(private val svc: CheckService) {
         }
         Logx.w("9 秒内没等到明确结果")
         // 超时也先确保没停在支付区
-        if (PayGuard.isDanger(allText())) {
+        if (PayGuard.isDanger(allRawText())) {
             Logx.w("⚠ 超时复查发现支付区，退出")
             escapePaymentArea()
         }
@@ -584,7 +605,7 @@ class WxFlow(private val svc: CheckService) {
      */
     fun escapePaymentArea() {
         repeat(5) {
-            val t = runCatching { allText() }.getOrDefault("")
+            val t = allRawText()
             if (!PayGuard.isDanger(t)) return
             runCatching { ops.back() }
             sleep(500)
@@ -597,7 +618,7 @@ class WxFlow(private val svc: CheckService) {
         val t = allText()
         if (t.contains(WxTexts.I_KNOW)) {
             ops.findByText(WxTexts.I_KNOW)?.let { rollUpAndClick(it) }
-            sleep(400)
+            sleep(200)
         }
     }
 
@@ -612,14 +633,13 @@ class WxFlow(private val svc: CheckService) {
             if (hasTabBar(t)) {
                 val tab = ops.findByText(WxTexts.CONTACTS_TAB, exact = true)
                 if (tab != null && rollUpAndClick(tab)) {
-                    sleep(700)
-                    if (isContactList(allText())) return true
+                    if (waitUntil(1500) { isContactList(allText()) }) return true
                 }
                 return@repeat
             }
 
             ops.back()
-            sleep(500)
+            if (waitUntil(1200) { isContactList(allText()) }) return true
         }
         // 兜底：回主界面再进通讯录
         return gotoContactList()
@@ -638,10 +658,10 @@ class WxFlow(private val svc: CheckService) {
         if (!ensureWechat()) return FriendStatus.FAILED
 
         // ★ 每次开始一个新好友前，先确认没停在支付区
-        if (PayGuard.isDanger(allText())) {
+        if (PayGuard.isDanger(allRawText())) {
             Logx.w("⚠ 开始检测 $name 前已在支付区，先撤离")
             escapePaymentArea()
-            if (PayGuard.isDanger(allText())) {
+            if (PayGuard.isDanger(allRawText())) {
                 Logx.e("无法脱离支付区，暂停检测，请人工检查手机")
                 Running.paused = true
                 Running.lastStatusText = "已暂停：检测到支付界面，请人工检查"
