@@ -68,7 +68,8 @@ class Tagger {
         if (!openTagSheet()) return false
         val tag = if (rec.status == FriendStatus.BLOCKED) TAG_BLOCKED else TAG_DELETED
         if (!selectTag(tag)) return false
-        if (!tapDone()) return false
+        if (!tapSheetDone()) return false
+        if (!saveRemarkPage()) return false
         flow.sleep(500)
         backToMain()
         return true
@@ -154,12 +155,28 @@ class Tagger {
             Logx.w("打标签：进不了备注/标签编辑页")
             return false
         }
-        val tag = ops.findByText("标签", exact = true)
-        if (tag == null) {
-            Logx.w("打标签：找不到「标签」")
+        // ★「标签」两个字本身不可点，可点的是它下面显示标签值的那一行容器。
+        //   已有标签的好友（如显示「西安双松」）也必须点这一行，否则弹层不出现。
+        val label = ops.findByText("标签", exact = true)
+        if (label == null) {
+            Logx.w("打标签：找不到「标签」行")
             return false
         }
-        ops.gestureClick(tag)
+        val lr = android.graphics.Rect()
+        label.getBoundsInScreen(lr)
+        val probeY = lr.bottom + 100
+        var row: android.view.accessibility.AccessibilityNodeInfo? = null
+        for (n in ops.currentNodes()) {
+            if (!n.isClickable) continue
+            if (!runCatching { ops.isOnScreen(n) }.getOrDefault(false)) continue
+            val r = android.graphics.Rect()
+            if (runCatching { n.getBoundsInScreen(r) }.isFailure) continue
+            if (r.height() in 1..600 && r.contains(lr.centerX(), probeY)) {
+                row = n
+                break
+            }
+        }
+        ops.gestureClick(row ?: label)
         flow.sleep(900)
         if (!flow.waitUntil(2500) { flow.allText().contains("选择标签") }) {
             Logx.w("打标签：标签选择弹层没出现")
@@ -174,19 +191,50 @@ class Tagger {
             Logx.w("打标签：标签 $name 不存在")
             return false
         }
+        // 已经是选中状态就别点，点了反而会取消
+        if (node.isCheckable && node.isChecked) return true
         ops.gestureClick(node)
         flow.sleep(500)
         return true
     }
 
-    private fun tapDone(): Boolean {
-        val done = ops.findByText("完成", exact = true)
-        if (done == null) {
-            Logx.w("打标签：找不到「完成」")
+    /** 标签弹层里的「完成」（位置偏下）。 */
+    private fun tapSheetDone(): Boolean {
+        val nodes = ops.currentNodes().filter {
+            it.text?.toString() == "完成" &&
+                runCatching { ops.isOnScreen(it) }.getOrDefault(false)
+        }
+        val node = nodes.maxByOrNull {
+            val r = android.graphics.Rect()
+            it.getBoundsInScreen(r)
+            r.centerY()
+        }
+        if (node == null) {
+            Logx.w("打标签：找不到弹层「完成」")
             return false
         }
-        ops.gestureClick(done)
+        ops.gestureClick(node)
         flow.sleep(800)
+        return true
+    }
+
+    /** 设置备注页右上角的「完成」——真正保存标签的地方。 */
+    private fun saveRemarkPage(): Boolean {
+        val nodes = ops.currentNodes().filter {
+            it.text?.toString() == "完成" &&
+                runCatching { ops.isOnScreen(it) }.getOrDefault(false)
+        }
+        val node = nodes.minByOrNull {
+            val r = android.graphics.Rect()
+            it.getBoundsInScreen(r)
+            r.centerY()
+        }
+        if (node == null) {
+            Logx.w("打标签：找不到页面「完成」，标签可能没保存")
+            return false
+        }
+        ops.gestureClick(node)
+        flow.sleep(1000)
         return true
     }
 
