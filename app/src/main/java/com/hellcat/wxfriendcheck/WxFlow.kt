@@ -99,11 +99,12 @@ class WxFlow(private val svc: CheckService) {
 
     private val tabWords = listOf("微信", "通讯录", "发现", "我")
 
-    /** 读顶部标题文字（rid=text1）。 */
+    /** 读顶部标题文字（rid=text1）。只看屏幕内的节点，避免读到离屏 tab 页的标题。 */
     fun topTitle(): String {
         for (n in runCatching { ops.currentNodes() }.getOrElse { emptyList() }) {
             val rid = n.viewIdResourceName.orEmpty()
             if (rid.endsWith("/text1")) {
+                if (!runCatching { ops.isOnScreen(n) }.getOrDefault(false)) continue
                 val t = n.text?.toString().orEmpty()
                 if (t.isNotBlank()) return t
             }
@@ -122,7 +123,8 @@ class WxFlow(private val svc: CheckService) {
     /** 是否在**通讯录列表**页。 */
     fun isContactList(t: String = ""): Boolean {
         val title = topTitle()
-        if (title == "通讯录") return true
+        // ★ 标题读到了就以标题为准：离屏 tab 页的文字会让下面的特征判断误报
+        if (title.isNotBlank()) return title == "通讯录"
         // 兜底：没读到标题时看特征条目
         val txt = if (t.isEmpty()) allText() else t
         return txt.contains("新的朋友") && (txt.contains("群聊") || txt.contains("标签"))
@@ -188,6 +190,17 @@ class WxFlow(private val svc: CheckService) {
                 return@repeat
             }
 
+            // ★ 2026-11-30 实机修正：在「通讯录 / 发现 / 我」这些主 tab 上按 BACK
+            //   会直接退出微信（不是回「微信」tab）。只要底部 tab 栏还在，
+            //   就必须点「微信」tab 回去，不能按 BACK。
+            if (hasTabBar(t)) {
+                val wxTab = ops.findByText(tabWords[0], exact = true)
+                if (wxTab != null && (ops.click(wxTab) || rollUpAndClick(wxTab))) {
+                    sleep(600)
+                }
+                return@repeat
+            }
+
             ops.back()
             sleep(500)
         }
@@ -212,14 +225,20 @@ class WxFlow(private val svc: CheckService) {
             Logx.w("找不到通讯录入口")
             return false
         }
-        ops.click(node)
+        // ★ 2026-11-30 实机修正：底部 tab 的文字控件（rid=icon_tv）本身不可点击，
+        //   可点的是上两层容器（rid=nvt）。直接 ACTION_CLICK 返回 false，
+        //   必须沿父链找可点祖先，再不行用手势点坐标。
+        val clicked = ops.click(node) || rollUpAndClick(node)
+        if (!clicked) Logx.w("通讯录入口点不动")
         sleep(700)
 
         // 通讯录页可能要点一次才加载
         val ok = waitUntil(3000) { isContactList(allText()) }
         if (!ok) {
             // 再点一次（首次进入有时候没反应）
-            ops.findByText(WxTexts.CONTACTS_TAB)?.let { ops.click(it) }
+            ops.findByText(WxTexts.CONTACTS_TAB)?.let {
+                if (!ops.click(it)) rollUpAndClick(it)
+            }
             sleep(900)
         }
         return isContactList(allText())
@@ -283,6 +302,8 @@ class WxFlow(private val svc: CheckService) {
         for (n in ops.currentNodes()) {
             val rid = n.viewIdResourceName.orEmpty()
             if (!rid.endsWith("/kbq")) continue      // 只认联系人名字控件
+            // ★ 只取屏幕内的：离屏聊天列表同样用 kbq，会被误当成好友
+            if (!runCatching { ops.isOnScreen(n) }.getOrDefault(false)) continue
 
             val t = n.text?.toString()?.trim().orEmpty()
             if (t.isEmpty()) continue
@@ -295,6 +316,7 @@ class WxFlow(private val svc: CheckService) {
         // 兜底：万一微信改版导致 kbq 失效，退回「父节点可点击 + 非字母索引」
         if (out.isEmpty()) {
             for (n in ops.currentNodes()) {
+                if (!runCatching { ops.isOnScreen(n) }.getOrDefault(false)) continue
                 val rid = n.viewIdResourceName.orEmpty()
                 if (NodeIds.CONTACT_INDEX_LETTER.any { rid.endsWith("/$it") }) continue
                 val t = n.text?.toString()?.trim().orEmpty()
@@ -333,6 +355,9 @@ class WxFlow(private val svc: CheckService) {
         }
         // ★ 好友名的 TextView(kbq) 本身不可点击，可点的是外层容器。
         //   直接 performAction 会失败，改用「手势点名字所在坐标」最稳。
+        val dbg = android.graphics.Rect()
+        node.getBoundsInScreen(dbg)
+        Logx.i("点击 $name：bounds=$dbg nodeClick=${node.isClickable} 标题=${topTitle()}")
         val clicked = ops.click(node) || rollUpAndClick(node)
         if (!clicked) {
             Logx.w("点不开 $name")
@@ -350,10 +375,13 @@ class WxFlow(private val svc: CheckService) {
                 Logx.w("资料页找不到发消息按钮")
                 return false
             }
-            ops.click(send)
-            if (!waitUntil(3000) { isChatting(allText()) }) {
+            // ★ 同上：发消息也是 TextView 不可点，要点父容器或用坐标手势
+            val sent = ops.click(send) || rollUpAndClick(send)
+            if (!sent || !waitUntil(3000) { isChatting(allText()) }) {
                 // 再点一次
-                ops.findByText(WxTexts.SEND_MESSAGE)?.let { ops.click(it) }
+                ops.findByText(WxTexts.SEND_MESSAGE)?.let {
+                    if (!ops.click(it)) rollUpAndClick(it)
+                }
                 if (!waitUntil(2500) { isChatting(allText()) }) {
                     Logx.w("进不去聊天页")
                     return false
@@ -372,7 +400,7 @@ class WxFlow(private val svc: CheckService) {
             Logx.w("找不到更多功能按钮")
             return false
         }
-        ops.click(more)
+        ops.click(more) || rollUpAndClick(more)
         sleep(600)
 
         // 2. 点「转账」
@@ -512,7 +540,9 @@ class WxFlow(private val svc: CheckService) {
     fun dismissDialog() {
         val t = allText()
         if (t.contains(WxTexts.I_KNOW)) {
-            ops.findByText(WxTexts.I_KNOW)?.let { ops.click(it) }
+            ops.findByText(WxTexts.I_KNOW)?.let {
+                if (!ops.click(it)) rollUpAndClick(it)
+            }
             sleep(400)
         }
     }
@@ -523,6 +553,17 @@ class WxFlow(private val svc: CheckService) {
             if (Running.stopRequested) return false
             val t = allText()
             if (isContactList(t)) return true
+
+            // ★ 主框架内不要按 BACK（会退出微信），点「通讯录」tab
+            if (hasTabBar(t)) {
+                val tab = ops.findByText(WxTexts.CONTACTS_TAB, exact = true)
+                if (tab != null && (ops.click(tab) || rollUpAndClick(tab))) {
+                    sleep(700)
+                    if (isContactList(allText())) return true
+                }
+                return@repeat
+            }
+
             ops.back()
             sleep(500)
         }

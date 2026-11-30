@@ -79,7 +79,8 @@ class Scanner(private val ctx: Context) {
             }
 
             val names = f.visibleContacts().filter { it !in done }
-            Logx.i("第 $round 轮：本屏待测 ${names.size} 位")
+            // 诊断：连标题一起打印，确认采集时确实在通讯录页
+            Logx.i("第 $round 轮：标题=${f.topTitle()} 本屏待测 ${names.size} 位：${names.take(10).joinToString(" | ")}")
 
             if (names.isEmpty()) {
                 // 本屏都测过了，往下滚

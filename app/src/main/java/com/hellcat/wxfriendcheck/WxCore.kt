@@ -199,8 +199,27 @@ class NodeOps(private val service: CheckService) {
         return acc
     }
 
+    /**
+     * ★ 2026-11-30 实机教训：微信主界面会把「微信 / 通讯录 / 发现 / 我」四个 tab 页
+     *   同时挂在无障碍树里，非当前页在屏幕外（bounds 出现负数，如 right=-202）。
+     *   不过滤可见性的话，会把屏幕外的聊天列表当成通讯录好友。
+     */
+    fun isOnScreen(node: android.view.accessibility.AccessibilityNodeInfo): Boolean {
+        if (!node.isVisibleToUser) return false
+        val r = android.graphics.Rect()
+        try {
+            node.getBoundsInScreen(r)
+        } catch (_: Throwable) {
+            return false
+        }
+        if (r.width() <= 0 || r.height() <= 0) return false
+        val dm = service.resources.displayMetrics
+        return r.right > 0 && r.left < dm.widthPixels && r.bottom > 0 && r.top < dm.heightPixels
+    }
+
     fun findByText(text: String, exact: Boolean = false): android.view.accessibility.AccessibilityNodeInfo? {
         for (n in currentNodes()) {
+            if (!isOnScreen(n)) continue
             val t = n.text?.toString().orEmpty()
             if (t.isNotEmpty() && (if (exact) t == text else t.contains(text))) return n
         }
@@ -209,6 +228,7 @@ class NodeOps(private val service: CheckService) {
 
     fun findByDesc(desc: String, contains: Boolean = true): android.view.accessibility.AccessibilityNodeInfo? {
         for (n in currentNodes()) {
+            if (!isOnScreen(n)) continue
             val d = n.contentDescription?.toString().orEmpty()
             if (d.isNotEmpty() && (if (contains) d.contains(desc) else d == desc)) return n
         }
@@ -220,6 +240,7 @@ class NodeOps(private val service: CheckService) {
         val nodes = currentNodes()
         for (id in candidates) {
             for (n in nodes) {
+                if (!isOnScreen(n)) continue
                 val rid = n.viewIdResourceName.orEmpty()
                 if (rid.endsWith("/$id")) return n
             }
@@ -229,6 +250,7 @@ class NodeOps(private val service: CheckService) {
 
     fun findByClass(cls: String): android.view.accessibility.AccessibilityNodeInfo? {
         for (n in currentNodes()) {
+            if (!isOnScreen(n)) continue
             if (n.className?.toString() == cls) return n
         }
         return null
@@ -236,6 +258,7 @@ class NodeOps(private val service: CheckService) {
 
     fun findEditable(): android.view.accessibility.AccessibilityNodeInfo? {
         for (n in currentNodes()) {
+            if (!isOnScreen(n)) continue
             if (n.isEditable) return n
         }
         return null
