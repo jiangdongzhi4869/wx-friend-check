@@ -348,7 +348,7 @@ class NodeOps(private val service: CheckService) {
      * 屏幕中间滑动一屏。
      *
      * ★ 2026-11-30 实机教训：350ms 的快速滑动会触发 RecyclerView 惯性，
-     *   一下翻过一屏多，中间的好友会漏掉。改成 900ms 的慢速短距离滑动，
+     *   一下翻过一屏多，中间的好友会漏掉。改成 600ms 的慢速短距离滑动，
      *   每屏之间保持大面积重叠，绝不跳过。
      */
     private fun swipe(fromY: Float, toY: Float): Boolean {
@@ -360,7 +360,7 @@ class NodeOps(private val service: CheckService) {
                 lineTo(x, toY)
             }
             val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(
-                path, 0L, 900L
+                path, 0L, 600L
             )
             val gesture = android.accessibilityservice.GestureDescription.Builder()
                 .addStroke(stroke)
