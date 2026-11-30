@@ -84,6 +84,26 @@ class CheckService : AccessibilityService() {
         }
     }
 
+    /** 唤醒屏幕并尝试解锁（无密码时有效）。 */
+    fun wakeDevice() {
+        try {
+            val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager
+            @Suppress("DEPRECATION")
+            val wl = pm.newWakeLock(
+                android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK
+                    or android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                "WxFriendCheck:wake"
+            )
+            wl.acquire(3000)
+            wl.release()
+        } catch (t: Throwable) {
+            Logx.e("唤醒屏幕失败", t)
+        }
+        // 注：KeyguardManager.requestDismissKeyguard 需要 Activity，服务里拿不到，
+        // 这里不调用。锁屏且有密码时只能靠用户自己解锁，
+        // 无密码锁屏则由 GLOBAL_ACTION_HOME 之后的启动流程自然通过。
+    }
+
     fun clickByNode(node: AccessibilityNodeInfo?): Boolean = ops?.click(node) ?: false
 
     fun gestureByNode(node: AccessibilityNodeInfo?): Boolean = ops?.gestureClick(node) ?: false

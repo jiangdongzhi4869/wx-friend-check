@@ -45,12 +45,38 @@ class WxFlow(private val svc: CheckService) {
     fun inWechat(): Boolean = svc.foregroundPackage() == CheckService.PKG_WECHAT
 
     fun ensureWechat(): Boolean {
-        if (!inWechat()) {
-            Logx.w("不在微信前台，尝试拉起")
-            svc.launchWechat()
-            waitUntil(6000) { inWechat() }
-        }
-        return inWechat()
+        if (inWechat()) return true
+
+        Logx.w("不在微信前台，尝试拉起")
+
+        // ★ 2026-11-30 实机教训：直接 startActivity 拉不起来。
+        //   Android 10+ 限制后台应用启动 Activity，无障碍服务进程
+        //   从后台 startActivity 会被静默丢弃（日志只看到超时）。
+        //   正解顺序：先回桌面 → 再 startActivity，此时焦点在 launcher，
+        //   Activity 由 launcher 前台流转过来，不受后台启动限制。
+        svc.performGlobalAction(
+            android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME
+        )
+        sleep(400)
+
+        svc.launchWechat()
+        if (waitUntil(5000) { inWechat() }) return true
+
+        // 第二次尝试：设备可能锁屏，先唤醒再拉
+        Logx.w("首次拉起失败，唤醒后重试")
+        svc.wakeDevice()
+        sleep(600)
+        svc.launchWechat()
+        if (waitUntil(6000) { inWechat() }) return true
+
+        // 第三次：从最近任务列表找
+        Logx.w("二次拉起失败，尝试从最近任务恢复")
+        svc.performGlobalAction(
+            android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS
+        )
+        sleep(900)
+        svc.launchWechat()
+        return waitUntil(5000) { inWechat() }
     }
 
     /** 轮询等待条件成立。 */
@@ -65,15 +91,48 @@ class WxFlow(private val svc: CheckService) {
     }
 
     // ---------- 页面识别 ----------
+    //
+    // ★ 2026-11-30 实机教训：**底部 tab 栏在所有主页 tab 下都存在**，
+    //   所以不能靠「底部有四个 tab 字」判断在微信首页 —— 通讯录页也有。
+    //   正解是看**顶部标题**（rid=text1）：主页=「微信」，通讯录页=「通讯录」，
+    //   发现页=「发现」，我=「我」。
 
     private val tabWords = listOf("微信", "通讯录", "发现", "我")
 
-    fun isMainTabBar(t: String): Boolean =
-        tabWords.count { t.contains(it) } >= 3
+    /** 读顶部标题文字（rid=text1）。 */
+    fun topTitle(): String {
+        for (n in runCatching { ops.currentNodes() }.getOrElse { emptyList() }) {
+            val rid = n.viewIdResourceName.orEmpty()
+            if (rid.endsWith("/text1")) {
+                val t = n.text?.toString().orEmpty()
+                if (t.isNotBlank()) return t
+            }
+        }
+        // 兜底：按 NodeIds 候选
+        val node = runCatching { ops.findByIds(NodeIds.TOP_TITLE) }.getOrNull()
+        return node?.text?.toString().orEmpty()
+    }
 
-    /** 是否在通讯录列表页：底部有 tab 栏，且能看到「通讯录」+ 有列表项。 */
-    fun isContactList(t: String): Boolean =
-        t.contains("新的朋友") || t.contains("群聊") || t.contains("标签")
+    /** 是否在微信**首页**（会话列表）。必须标题是「微信」，不能只看 tab 栏。 */
+    fun isMainTabBar(t: String = ""): Boolean {
+        val title = topTitle()
+        return title == "微信"
+    }
+
+    /** 是否在**通讯录列表**页。 */
+    fun isContactList(t: String = ""): Boolean {
+        val title = topTitle()
+        if (title == "通讯录") return true
+        // 兜底：没读到标题时看特征条目
+        val txt = if (t.isEmpty()) allText() else t
+        return txt.contains("新的朋友") && (txt.contains("群聊") || txt.contains("标签"))
+    }
+
+    /** 底部 tab 是否可见（判断「还在微信主框架里」）。 */
+    fun hasTabBar(t: String = ""): Boolean {
+        val txt = if (t.isEmpty()) allText() else t
+        return tabWords.count { txt.contains(it) } >= 3
+    }
 
     /** 好友资料页：有「发消息」按钮。 */
     fun isProfile(t: String): Boolean = t.contains(WxTexts.SEND_MESSAGE)
@@ -141,6 +200,32 @@ class WxFlow(private val svc: CheckService) {
         return null
     }
 
+    /** 沿父链找到一个可点击的祖先。 */
+    private fun clickableAncestor(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        var cur = node
+        var guard = 0
+        while (cur != null && guard < 6) {
+            if (cur.isClickable) return cur
+            cur = try {
+                cur.parent
+            } catch (_: Throwable) {
+                null
+            }
+            guard++
+        }
+        return null
+    }
+
+    /**
+     * 先找可点祖先做 ACTION_CLICK，不行再手势点名字坐标。
+     * 通讯录条目点不开是最常见的失败点，这里给两层保险。
+     */
+    private fun rollUpAndClick(node: AccessibilityNodeInfo): Boolean {
+        clickableAncestor(node)?.let { if (ops.click(it)) return true }
+        // 最后手段：手势点名字中心（坐标一定落在那一行里）
+        return ops.gestureClick(node)
+    }
+
     fun scrollDown(): Boolean {
         val s = findScrollable() ?: return false
         return try {
@@ -152,28 +237,50 @@ class WxFlow(private val svc: CheckService) {
 
     // ---------- 单个好友检测 ----------
 
-    /** 当前通讯录页上看得见的好友名（过滤掉系统条目）。 */
-    private val systemEntries = setOf(
-        "新的朋友", "仅聊天的朋友", "群聊", "标签", "公众号", "服务号",
-        "通讯录", "微信", "发现", "我", "搜索", "企业微信联系人", "已注销用户"
-    )
-
+    /** 当前通讯录页上看得见的好友名（过滤掉系统条目）。
+     *
+     * ★ 2026-11-30 实机修正：
+     *   原来的写法「父节点可点击」会把字母索引 A/B/C 也算成好友，
+     *   因为字母索引的外层容器同样可点击 → 会去点一个字母，然后整个流程崩。
+     *   正解：**只认 rid 尾部为 kbq 的 TextView**，这是微信通讯录里
+     *   真正的联系人名字控件，字母索引是 cfx，系统条目是 obc/n9/srb/dgz。
+     */
     fun visibleContacts(): List<String> {
         val out = mutableListOf<String>()
         for (n in ops.currentNodes()) {
+            val rid = n.viewIdResourceName.orEmpty()
+            if (!rid.endsWith("/kbq")) continue      // 只认联系人名字控件
+
             val t = n.text?.toString()?.trim().orEmpty()
             if (t.isEmpty()) continue
-            if (t in systemEntries) continue
             if (t.length > 30) continue
-            if (systemEntries.any { t == it }) continue
-            // 通讯录列表项一般可点击
-            if (!n.isClickable && !(n.parent?.isClickable == true)) continue
-            // 排除 tab 栏文字
-            if (tabWords.contains(t)) continue
+            if (t in systemEntries) continue
+            // 排除纯字母/单字符索引残留
+            if (t.length == 1 && t[0].isUpperCase()) continue
             if (!out.contains(t)) out.add(t)
+        }
+        // 兜底：万一微信改版导致 kbq 失效，退回「父节点可点击 + 非字母索引」
+        if (out.isEmpty()) {
+            for (n in ops.currentNodes()) {
+                val rid = n.viewIdResourceName.orEmpty()
+                if (NodeIds.CONTACT_INDEX_LETTER.any { rid.endsWith("/$it") }) continue
+                val t = n.text?.toString()?.trim().orEmpty()
+                if (t.isEmpty() || t.length > 30 || t in systemEntries) continue
+                if (t.length == 1 && t[0].isUpperCase()) continue
+                if (tabWords.contains(t)) continue
+                if (!n.isClickable && n.parent?.isClickable != true) continue
+                if (!out.contains(t)) out.add(t)
+            }
         }
         return out
     }
+
+    /** 当前通讯录页上看得见的好友名（过滤掉系统条目）。 */
+    private val systemEntries = setOf(
+        "新的朋友", "仅聊天的朋友", "群聊", "标签", "公众号", "服务号",
+        "通讯录", "微信", "发现", "我", "搜索", "企业微信联系人", "已注销用户",
+        "企业微信通知", "我的企业及企业联系人", "公众号文章"
+    )
 
     /** 点开某个好友，进入可转账的位置（聊天页）。 */
     fun openFriendChat(name: String): Boolean {
@@ -191,7 +298,13 @@ class WxFlow(private val svc: CheckService) {
             Logx.w("通讯录里找不到 $name")
             return false
         }
-        ops.click(node)
+        // ★ 好友名的 TextView(kbq) 本身不可点击，可点的是外层容器。
+        //   直接 performAction 会失败，改用「手势点名字所在坐标」最稳。
+        val clicked = ops.click(node) || rollUpAndClick(node)
+        if (!clicked) {
+            Logx.w("点不开 $name")
+            return false
+        }
         sleep(750)
 
         val t = allText()
@@ -260,6 +373,13 @@ class WxFlow(private val svc: CheckService) {
     fun judgeOnTransferPage(): FriendStatus {
         val t = allText()
 
+        // ⓪ 进门先过支付闸 —— 万一前面导航出错停在了不该停的页面，直接退
+        if (PayGuard.isDanger(t)) {
+            Logx.w("⚠ 进入判定时已在支付区（${PayGuard.hitMark(t)}），立即退出")
+            escapePaymentArea()
+            return FriendStatus.UNKNOWN
+        }
+
         // ① 昵称后带星号真名 → 正常好友，不用转账
         if (t.contains(WxTexts.REALNAME_MARK)) {
             Logx.i("昵称后含真名 → 正常")
@@ -273,6 +393,13 @@ class WxFlow(private val svc: CheckService) {
             Logx.w("转账页找不到金额输入框")
             return FriendStatus.UNKNOWN
         }
+
+        // ★ 输入金额前再过一次闸：输金额是安全动作，但页面若已在支付区就不该继续
+        if (PayGuard.isDanger(allText())) {
+            Logx.w("⚠ 输入前检测到支付区，退出")
+            escapePaymentArea()
+            return FriendStatus.UNKNOWN
+        }
         ops.inputText(input, "0.01")
         sleep(600)
 
@@ -282,19 +409,27 @@ class WxFlow(private val svc: CheckService) {
             Logx.w("转账页找不到转账按钮")
             return FriendStatus.UNKNOWN
         }
-        ops.gestureClick(btn)
-        sleep(1400)
 
-        // ③ 读结果
-        val deadline = System.currentTimeMillis() + 5000
+        // ★★ 点击转账前的最后一道闸 —— 这是防止误点支付的关键
+        //    只在「确认还在转账金额页」且「没有支付验证特征」时才允许这一下点击
+        if (!isRemittance(allText()) || PayGuard.isDanger(allText())) {
+            Logx.w("⚠ 点击前页面已不在转账页或已进支付区，取消点击")
+            escapePaymentArea()
+            return FriendStatus.UNKNOWN
+        }
+
+        // ★ 只点这一次。绝不重试转账按钮。
+        ops.gestureClick(btn)
+
+        // ③ 读结果。密码页可能在几百毫秒后就出现，轮询间隔要短。
+        val deadline = System.currentTimeMillis() + 6000
         while (System.currentTimeMillis() < deadline) {
             val now = allText()
 
-            if (now.contains(WxTexts.PWD_HINT)) {
-                Logx.i("出现支付密码页 → 正常")
-                // ★ 绝不输入密码，立刻退出
-                ops.back()
-                sleep(400)
+            // ★ 支付闸优先：任何支付验证特征一律先处理，不再看别的条件
+            if (PayGuard.isDanger(now)) {
+                Logx.i("检测到支付密码页（${PayGuard.hitMark(now)}）→ 判决为正常好友，立即退出")
+                escapePaymentArea()
                 return FriendStatus.NORMAL
             }
             if (now.contains(WxTexts.DELETE_HINT) || now.contains(WxTexts.DELETE_HINT2)) {
@@ -312,10 +447,32 @@ class WxFlow(private val svc: CheckService) {
                 dismissDialog()
                 return FriendStatus.ACCOUNT_ABNORMAL
             }
-            sleep(250)
+            sleep(150)
         }
-        Logx.w("5 秒内没等到明确结果")
+        Logx.w("6 秒内没等到明确结果")
+        // 超时也先确保没停在支付区
+        if (PayGuard.isDanger(allText())) {
+            Logx.w("⚠ 超时复查发现支付区，退出")
+            escapePaymentArea()
+        }
         return FriendStatus.UNKNOWN
+    }
+
+    /**
+     * 从支付验证区安全撤离。
+     *
+     * 只发 BACK，不做任何点击 —— 支付页上的任何点击都有风险，
+     * 哪怕是「取消」按钮的位置也可能被改版挪动。
+     * 连按 BACK 直到脱离支付区或到达主界面。
+     */
+    fun escapePaymentArea() {
+        repeat(5) {
+            val t = runCatching { allText() }.getOrDefault("")
+            if (!PayGuard.isDanger(t)) return
+            runCatching { ops.back() }
+            sleep(500)
+        }
+        Logx.w("⚠⚠ 连按 BACK 后仍在支付区，转交用户处理")
     }
 
     /** 关掉微信的提示弹窗（点「我知道了」）。 */
@@ -346,6 +503,19 @@ class WxFlow(private val svc: CheckService) {
         Running.notifyUi()
 
         if (!ensureWechat()) return FriendStatus.FAILED
+
+        // ★ 每次开始一个新好友前，先确认没停在支付区
+        if (PayGuard.isDanger(allText())) {
+            Logx.w("⚠ 开始检测 $name 前已在支付区，先撤离")
+            escapePaymentArea()
+            if (PayGuard.isDanger(allText())) {
+                Logx.e("无法脱离支付区，暂停检测，请人工检查手机")
+                Running.paused = true
+                Running.lastStatusText = "已暂停：检测到支付界面，请人工检查"
+                Running.notifyUi()
+                return FriendStatus.FAILED
+            }
+        }
 
         if (!openFriendChat(name)) {
             Logx.w("$name 打不开聊天")

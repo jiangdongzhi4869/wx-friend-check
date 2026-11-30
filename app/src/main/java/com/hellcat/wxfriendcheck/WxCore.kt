@@ -57,14 +57,67 @@ object WxTexts {
 }
 
 /**
+ * ★★ 支付安全闸 ★★
+ *
+ * 这是整个项目最重要的一段代码。设计原则：**只要当前页面出现任何支付验证特征，
+ * 一次点击都不许发出去**，无条件退出。
+ *
+ * 为什么需要它：
+ *   正常好友走到转账页，输 0.01 点「转账」后微信会弹「请输入支付密码」。
+ *   如果此时界面焦点恰好落在数字键盘上，或者手势坐标算偏，
+ *   理论上存在真的把 0.01 付出去的可能。金额虽小，但性质是真实转账。
+ *
+ * 微信转账必须过密码/生物识别，模拟点击无法通过生物识别，
+ * 所以只要**绝不触碰密码键盘**，就不可能实际扣款。
+ * 这道闸就是保证「绝不触碰」。
+ */
+object PayGuard {
+    /** 出现任意一条，即视为支付验证区，禁止一切点击。 */
+    private val DANGER_MARKS = listOf(
+        "请输入支付密码", "输入支付密码", "支付密码", "确认支付",
+        "指纹支付", "面容支付", "验证指纹", "验证面容", "验证指纹以完成",
+        "请验证指纹", "请输入密码", "零钱支付", "选择支付方式",
+    )
+
+    /** 检查一段界面文本是否处于支付验证区。 */
+    fun isDanger(text: String): Boolean = DANGER_MARKS.any { text.contains(it) }
+
+    /** 命中哪一条（用于日志，方便事后核查）。 */
+    fun hitMark(text: String): String? = DANGER_MARKS.firstOrNull { text.contains(it) }
+}
+
+/**
  * 节点 ID 候选表。
  *
  * 微信每个版本的 resource-id 都会变（微信生成的是短随机名，比如 inh / lg_ / vg），
  * 所以这里对每个关键节点给多个候选，按顺序试。
  * 这是「真实好友」原作者的兼容思路 —— 存一个 id 数组遍历查找。
+ *
+ * ★ 2026-11-30 实机抓取（微信 8.0.80 / Redmi K80 / 1440x3200）确认的通讯录页 rid：
+ *     kbq = 真正的联系人名字      ← 唯一可靠的「这是好友」标志
+ *     cfx = 字母索引 A/B/C...     ← 千万别当好友
+ *     obc = 新的朋友
+ *     n9  = 群聊 / 标签
+ *     srb = 公众号 / 服务号
+ *     dgz = 企业微信联系人 / 通知
+ *   底部 tab 文字 rid=icon_tv，本身不可点击，要点它的父节点 nvt。
+ *   顶部标题 rid=text1，主页是「微信」，通讯录页是「通讯录」—— 用它区分页面。
  */
 object NodeIds {
-    // 聊天页右上角「更多功能」按钮
+    // 通讯录列表里的联系人名字
+    val CONTACT_NAME = listOf("kbq")
+
+    // 通讯录里的系统条目（这些不是好友，必须跳过）
+    val CONTACT_INDEX_LETTER = listOf("cfx")   // 字母索引
+    val CONTACT_NEW_FRIEND = listOf("obc")
+    val CONTACT_GROUP_OR_TAG = listOf("n9")
+    val CONTACT_OFFICIAL = listOf("srb")
+    val CONTACT_ENTERPRISE = listOf("dgz")
+
+    // 顶部标题
+    val TOP_TITLE = listOf("text1")
+
+    // 聊天页右上角「更多功能」按钮（微信 8.0.80 实测 desc='更多功能'，优先用 desc 找）
     val CHATTING_MORE = listOf("b3q", "h4y", "a2z")
 
     // 功能面板里的「转账」按钮
