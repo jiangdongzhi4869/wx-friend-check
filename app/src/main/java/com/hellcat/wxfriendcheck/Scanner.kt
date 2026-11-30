@@ -118,25 +118,24 @@ class Scanner(private val ctx: Context) {
             Logx.i("第 $round 轮：标题=${f.topTitle()} 本屏待测 ${names.size} 位：${names.take(10).joinToString(" | ")}")
 
             if (names.isEmpty()) {
-                // 本屏都测过了，往下滚
-                if (names.isEmpty() && lastNames.isNotEmpty()) idleRounds++
-                if (idleRounds >= 3) {
-                    Logx.i("连续 3 轮没有新好友，认为已到底")
-                    break
-                }
+                // 本屏都测过了，往下滚。
+                // ★ 2026-11-30：不能把「本轮没有待测」当成空转 —— 续跑时中间
+                //   全是已测的人很正常。只有「滚完画面没变化」才算一次空转。
                 val before = f.visibleContacts()
                 if (!f.scrollDown()) {
                     Logx.i("已滚到底")
                     break
                 }
-                f.sleep(800)
+                f.sleep(700)
                 val after = f.visibleContacts()
                 if (before == after) {
                     idleRounds++
                     if (idleRounds >= 3) {
-                        Logx.i("内容不再变化，认为已到底")
+                        Logx.i("连续 3 次滚动无变化，认为已到底")
                         break
                     }
+                } else {
+                    idleRounds = 0
                 }
                 continue
             }
