@@ -24,9 +24,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var svLog: androidx.core.widget.NestedScrollView
     private lateinit var btnPerm: Button
     private lateinit var btnStart: Button
-    private lateinit var btnPause: Button
-    private lateinit var btnStop: Button
     private lateinit var btnTag: Button
+    private lateinit var btnClear: Button
     private lateinit var etLimit: EditText
     private lateinit var etDelay: EditText
 
@@ -52,9 +51,8 @@ class MainActivity : AppCompatActivity() {
         svLog = findViewById(R.id.svLog)
         btnPerm = findViewById(R.id.btnPerm)
         btnStart = findViewById(R.id.btnStart)
-        btnPause = findViewById(R.id.btnPause)
-        btnStop = findViewById(R.id.btnStop)
         btnTag = findViewById(R.id.btnTag)
+        btnClear = findViewById(R.id.btnClear)
         etLimit = findViewById(R.id.etLimit)
         etDelay = findViewById(R.id.etDelay)
         tvNormal = findViewById(R.id.tvNormal)
@@ -89,27 +87,7 @@ class MainActivity : AppCompatActivity() {
             confirmStart()
         }
 
-        btnPause.setOnClickListener {
-            Running.paused = !Running.paused
-            btnPause.text = if (Running.paused) "继续" else "暂停"
-            Toast.makeText(
-                this,
-                if (Running.paused) "已暂停（当前好友检测完后停住）" else "继续",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-
-        btnStop.setOnClickListener {
-            AlertDialog.Builder(this)
-                .setTitle("停止检测")
-                .setMessage("停止会立即中止当前好友的判定（约 1 秒内生效），已检测结果保留，下次可以接着跑。确定停止？")
-                .setPositiveButton("停止") { _, _ ->
-                    Running.requestStop()
-                    Toast.makeText(this, "正在停止…", Toast.LENGTH_SHORT).show()
-                }
-                .setNegativeButton("取消", null)
-                .show()
-        }
+        btnClear.setOnClickListener { confirmClear() }
 
         findViewById<Button>(R.id.btnResults).setOnClickListener {
             startActivity(Intent(this, ResultsActivity::class.java))
@@ -118,8 +96,6 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnExport).setOnClickListener { showExportDialog() }
 
         btnTag.setOnClickListener { startTagging() }
-
-        findViewById<Button>(R.id.btnClear).setOnClickListener { confirmClear() }
 
         findViewById<LinearLayout>(R.id.advancedHeader).setOnClickListener {
             val open = advancedPanel.visibility == View.VISIBLE
@@ -151,12 +127,11 @@ class MainActivity : AppCompatActivity() {
         btnPerm.text = if (on) "无障碍已开启" else "去开启无障碍权限"
 
         tvProgress.text = when {
-            Running.running && Running.paused -> "已暂停（点「继续」恢复）"
+            Running.running && Running.paused -> "已暂停（在悬浮条上点「继续」恢复）"
             Running.running -> "检测中 · ${Running.currentTarget}"
             Store.total() > 0 -> "上次结果：共 ${Store.total()} 位"
             else -> "未开始"
         }
-        btnPause.text = if (Running.paused) "继续" else "暂停"
         pbProgress.isIndeterminate = Running.running
 
         tvNormal.text = Store.countBy(FriendStatus.NORMAL).toString()
@@ -169,9 +144,8 @@ class MainActivity : AppCompatActivity() {
         // 检测和打标签互斥：任一在跑，另一个入口也禁用
         val idle = !Running.running && !Running.busy
         btnStart.isEnabled = idle
-        btnPause.isEnabled = Running.running
-        btnStop.isEnabled = Running.running
         btnTag.isEnabled = idle
+        btnClear.isEnabled = idle
     }
 
     private val logLines = ArrayDeque<String>()

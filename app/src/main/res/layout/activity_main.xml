@@ -94,27 +94,14 @@
                     android:textSize="12sp" />
 
                 <Button
-                    android:id="@+id/btnPause"
+                    android:id="@+id/btnClear"
                     android:layout_width="0dp"
                     android:layout_height="42dp"
                     android:layout_marginStart="8dp"
                     android:layout_weight="1"
-                    android:backgroundTint="#F0A020"
-                    android:enabled="false"
-                    android:text="暂停"
-                    android:textColor="#FFFFFF"
-                    android:textSize="12sp" />
-
-                <Button
-                    android:id="@+id/btnStop"
-                    android:layout_width="0dp"
-                    android:layout_height="42dp"
-                    android:layout_marginStart="8dp"
-                    android:layout_weight="1"
-                    android:backgroundTint="#D93025"
-                    android:enabled="false"
-                    android:text="停止"
-                    android:textColor="#FFFFFF"
+                    android:backgroundTint="#E8EAEE"
+                    android:text="清空结果"
+                    android:textColor="#D93025"
                     android:textSize="12sp" />
             </LinearLayout>
         </LinearLayout>
@@ -444,16 +431,6 @@
                     android:textIsSelectable="true"
                     android:textSize="10sp" />
             </androidx.core.widget.NestedScrollView>
-
-            <Button
-                android:id="@+id/btnClear"
-                android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:layout_marginTop="10dp"
-                android:backgroundTint="#E8EAEE"
-                android:text="清空全部结果"
-                android:textColor="#D93025"
-                android:textSize="13sp" />
         </LinearLayout>
 
     </LinearLayout>
