@@ -230,8 +230,15 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "还没有结果", Toast.LENGTH_SHORT).show()
             return
         }
+        val abnormal = Store.all().count { it.status.isAbnormal }
         AlertDialog.Builder(this)
             .setTitle("导出")
+            .setMessage(
+                """
+                完整 CSV：全部 ${Store.total()} 条检测结果，含状态、微信号和检测时间，适合留存或表格分析。
+                异常名单：只列出已被删除 / 已拉黑的好友（当前 $abnormal 位），可直接查看或分享。
+                """.trimIndent()
+            )
             .setItems(arrayOf("导出完整 CSV", "导出异常名单")) { _, which ->
                 if (which == 0) {
                     share(Store.exportCsv(this))
