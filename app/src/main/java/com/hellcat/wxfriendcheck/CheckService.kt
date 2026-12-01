@@ -87,7 +87,6 @@ class CheckService : AccessibilityService() {
             val wm = getSystemService(WINDOW_SERVICE) as WindowManager
             val dm = resources.displayMetrics
             val d = dm.density
-            val barW = (80 * d).toInt()
             val bar = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
@@ -101,6 +100,7 @@ class CheckService : AccessibilityService() {
                 text = if (Running.paused) "继续" else "暂停"
                 setTextColor(Color.WHITE)
                 textSize = 15f
+                maxLines = 1
                 gravity = Gravity.CENTER
                 setPadding(0, (10 * d).toInt(), 0, (10 * d).toInt())
                 layoutParams = LinearLayout.LayoutParams(
@@ -121,6 +121,7 @@ class CheckService : AccessibilityService() {
                 text = "停止"
                 setTextColor(0xFFFF6B6B.toInt())
                 textSize = 15f
+                maxLines = 1
                 gravity = Gravity.CENTER
                 setPadding(0, (10 * d).toInt(), 0, (10 * d).toInt())
                 layoutParams = LinearLayout.LayoutParams(
@@ -135,6 +136,11 @@ class CheckService : AccessibilityService() {
             bar.addView(pause)
             bar.addView(divider)
             bar.addView(stop)
+
+            // ★ 按最长文案的实际像素宽算条宽，系统字体调大也不会把「暂停」挤成竖排。
+            val widest = listOf("暂停", "继续", "停止", "停止中…")
+                .maxOf { pause.paint.measureText(it) }
+            val barW = (widest + 40 * d).toInt()
 
             // ★ 2026-12-01：贴屏幕右边缘、上下排列，纵向放在屏幕高度 60% 处，
             //   避开通讯录的名字列、聊天输入栏和转账页按钮。
