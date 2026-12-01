@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "com.hellcat.wxfriendcheck"
-        minSdk = 26
+        minSdk = 36
         targetSdk = 37
         versionCode = 2
         versionName = "2.0.0"
