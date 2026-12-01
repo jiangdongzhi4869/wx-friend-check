@@ -217,15 +217,21 @@ class Scanner(private val ctx: Context) {
                 }
                 done.add("$name#$seq")
                 sessionCount++
-                Store.put(
-                    FriendRecord(
-                        name = name,
-                        seq = seq,
-                        status = st,
-                        wxid = f.lastWxid,
-                        checkedAt = System.currentTimeMillis(),
+                if (Store.hasFinalWxid(f.lastWxid)) {
+                    // 同名好友的边界情况：编号漂移可能又把同一个人点了一遍。
+                    // 微信号已存在就说明是重复检测，丢弃本条，避免同一条结果出现两次。
+                    Logx.w("$name 的微信号已在结果里，判定为重复点击，丢弃本条")
+                } else {
+                    Store.put(
+                        FriendRecord(
+                            name = name,
+                            seq = seq,
+                            status = st,
+                            wxid = f.lastWxid,
+                            checkedAt = System.currentTimeMillis(),
+                        )
                     )
-                )
+                }
                 // ★ 落盘节流：每 15 秒存一次即可，停止时 finally 还有一次兜底保存。
                 //   原来每条都全量序列化 + 写盘，好友多时是 O(N²) 的开销。
                 if (System.currentTimeMillis() - lastSaveAt > 15_000L) {

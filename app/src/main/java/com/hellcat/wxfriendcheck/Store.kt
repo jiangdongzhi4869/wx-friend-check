@@ -79,6 +79,17 @@ object Store {
     @Synchronized
     fun total(): Int = map.size
 
+    /**
+     * 该微信号是否已有**最终**结果 —— 同名好友被重复点到时用来丢弃重复结果。
+     * 失败/无法判定的记录不算，否则重查同一个人时新结果会被自己挡掉。
+     */
+    @Synchronized
+    fun hasFinalWxid(wxid: String): Boolean =
+        wxid.isNotBlank() && map.values.any {
+            it.wxid == wxid &&
+                it.status != FriendStatus.FAILED && it.status != FriendStatus.UNKNOWN
+        }
+
     @Synchronized
     fun abnormal(): List<FriendRecord> = map.values.filter { it.status.isAbnormal }
 

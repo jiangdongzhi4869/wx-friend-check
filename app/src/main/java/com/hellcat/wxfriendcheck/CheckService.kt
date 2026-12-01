@@ -85,9 +85,13 @@ class CheckService : AccessibilityService() {
         uiHandler.post {
             if (overlayView != null) return@post
             val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+            val dm = resources.displayMetrics
+            val d = dm.density
+            val barW = (80 * d).toInt()
             val bar = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(16, 4, 16, 4)
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding((6 * d).toInt(), (4 * d).toInt(), (6 * d).toInt(), (4 * d).toInt())
                 background = GradientDrawable().apply {
                     cornerRadius = 70f
                     setColor(0xD9000000.toInt())
@@ -97,7 +101,11 @@ class CheckService : AccessibilityService() {
                 text = if (Running.paused) "继续" else "暂停"
                 setTextColor(Color.WHITE)
                 textSize = 15f
-                setPadding(40, 22, 40, 22)
+                gravity = Gravity.CENTER
+                setPadding(0, (10 * d).toInt(), 0, (10 * d).toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                )
                 setOnClickListener {
                     Running.paused = !Running.paused
                     text = if (Running.paused) "继续" else "暂停"
@@ -105,13 +113,19 @@ class CheckService : AccessibilityService() {
             }
             val divider = View(this).apply {
                 setBackgroundColor(0x55FFFFFF)
-                layoutParams = LinearLayout.LayoutParams(2, LinearLayout.LayoutParams.MATCH_PARENT)
+                // ★ 注意：这里不能用 MATCH_PARENT —— 竖排时会把整个悬浮窗
+                //   撑到 1200px 宽，直接盖住通讯录好友名，点击全被吃掉。
+                layoutParams = LinearLayout.LayoutParams((40 * d).toInt(), 2)
             }
             val stop = TextView(this).apply {
                 text = "停止"
                 setTextColor(0xFFFF6B6B.toInt())
                 textSize = 15f
-                setPadding(40, 22, 40, 22)
+                gravity = Gravity.CENTER
+                setPadding(0, (10 * d).toInt(), 0, (10 * d).toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                )
                 setOnClickListener {
                     Running.requestStop()
                     text = "停止中…"
@@ -121,17 +135,22 @@ class CheckService : AccessibilityService() {
             bar.addView(pause)
             bar.addView(divider)
             bar.addView(stop)
+
+            // ★ 2026-12-01：贴屏幕右边缘、上下排列，纵向放在屏幕高度 60% 处，
+            //   避开通讯录的名字列、聊天输入栏和转账页按钮。
+            val sbId = resources.getIdentifier("status_bar_height", "dimen", "android")
+            val statusBar = if (sbId > 0) resources.getDimensionPixelSize(sbId) else 0
             val lp = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT,
+                barW,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT
             ).apply {
-                // 放在标题栏下方，避开「双击标题回顶」和列表点击的位置
-                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                y = 340
+                gravity = Gravity.TOP or Gravity.END
+                x = 0
+                y = (dm.heightPixels * 0.6f).toInt() - statusBar
             }
             runCatching { wm.addView(bar, lp) }
                 .onSuccess { overlayView = bar }

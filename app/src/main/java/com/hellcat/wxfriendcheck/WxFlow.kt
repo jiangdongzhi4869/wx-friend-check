@@ -443,15 +443,18 @@ class WxFlow(private val initialSvc: CheckService) {
         //   （张三/张三丰、王总/王总助理），containment 会静默点错人。
         var list = exactNameNodes(name)
         var scrolls = 0
-        while (list.isEmpty() && scrolls < 12) {
+        // 需要第 occurrence 个，就至少凑够 occurrence+1 个节点；不够就继续往下找。
+        // ★ 2026-12-01：绝不用 lastOrNull() 兜底 —— 那会把第一个同名再点一遍，
+        //   结果写到 #1 名下，等于静默点错人。
+        while (list.size <= occurrence && scrolls < 12) {
             if (!scrollDown()) break
             scrolls++
             sleep(500)
             list = exactNameNodes(name)
         }
-        val node = list.getOrNull(occurrence) ?: list.lastOrNull()
+        val node = list.getOrNull(occurrence)
         if (node == null) {
-            Logx.w("通讯录里找不到精确匹配的 $name（可能是同名或列表变动）")
+            Logx.w("找不到第 ${occurrence + 1} 个「$name」（同名跨屏或列表变动），跳过")
             return false
         }
         // ★ 好友名的 TextView(kbq) 本身不可点击，可点的是外层容器。
@@ -691,7 +694,7 @@ class WxFlow(private val initialSvc: CheckService) {
             }
             // 泛指「交易被拦」→ 原因未知，可能是自己未实名/被风控，不能记到对方头上
             if (now.contains(WxTexts.ABNORMAL_HINT2)) {
-                if (now.contains(WxTexts.UNVERIFIED_HINT) || now.contains("请先完成")) {
+                if (WxTexts.UNVERIFIED_MARKS.any { now.contains(it) }) {
                     Logx.e("当前账号未实名，无法完成转账校验")
                     dismissDialog()
                     Running.paused = true
@@ -756,12 +759,11 @@ class WxFlow(private val initialSvc: CheckService) {
                 return@repeat
             }
 
-            // ★ 2026-12-01 提速：BACK 后不再反复等「通讯录出现」。
-            //   转账页→聊天页这一步等不到通讯录，整段等待纯浪费；
-            //   改为按页面类型固定等退场动画：转账金额页 / 支付页 1.5 秒，其他页面 0.5 秒。
+            // ★ 2026-12-01 提速：转账页/支付页固定等退场 1.5 秒；
+            //   其他页面最多轮询 800 毫秒，通讯录一出现就返回，不用死等。
             val slow = PayGuard.isDanger(t) || isRemittance(t)
             ops.back()
-            sleep(if (slow) 1500L else 500L)
+            if (slow) sleep(1500L) else waitUntil(800) { isContactList(allText()) }
         }
         // 兜底：回主界面再进通讯录
         return gotoContactList()

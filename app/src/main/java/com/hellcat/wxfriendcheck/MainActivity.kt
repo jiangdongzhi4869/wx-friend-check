@@ -257,8 +257,8 @@ class MainActivity : AppCompatActivity() {
             .setTitle("导出")
             .setView(box)
             .setPositiveButton("完整 CSV") { _, _ -> share(Store.exportCsv(this)) }
-            .setNeutralButton("异常名单") { _, _ -> showAbnormal(Store.exportAbnormal(this)) }
-            .setNegativeButton("取消", null)
+            .setNegativeButton("异常名单") { _, _ -> showAbnormal(Store.exportAbnormal(this)) }
+            .setNeutralButton("取消", null)
             .show()
     }
 
