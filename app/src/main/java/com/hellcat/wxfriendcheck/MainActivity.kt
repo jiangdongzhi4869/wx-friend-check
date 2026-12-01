@@ -231,21 +231,22 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val abnormal = Store.all().count { it.status.isAbnormal }
+        val dp = resources.displayMetrics.density
+        // ★ AlertDialog 的 message 和 items 同开会互相顶掉（实测只剩文字），
+        //   这里用自定义提示文字 + 三个按钮，保证说明和两个导出入口都在。
+        val hint = TextView(this).apply {
+            text = "完整 CSV：全部 ${Store.total()} 条检测结果，含状态、微信号和检测时间。\n" +
+                "异常名单：只列出已被删除 / 已拉黑的好友（当前 $abnormal 位），可直接查看或分享。"
+            textSize = 14f
+            setTextColor(0xFF666666.toInt())
+            setPadding((24 * dp).toInt(), (8 * dp).toInt(), (24 * dp).toInt(), 0)
+        }
         AlertDialog.Builder(this)
             .setTitle("导出")
-            .setMessage(
-                """
-                完整 CSV：全部 ${Store.total()} 条检测结果，含状态、微信号和检测时间，适合留存或表格分析。
-                异常名单：只列出已被删除 / 已拉黑的好友（当前 $abnormal 位），可直接查看或分享。
-                """.trimIndent()
-            )
-            .setItems(arrayOf("导出完整 CSV", "导出异常名单")) { _, which ->
-                if (which == 0) {
-                    share(Store.exportCsv(this))
-                } else {
-                    showAbnormal(Store.exportAbnormal(this))
-                }
-            }
+            .setView(hint)
+            .setPositiveButton("完整 CSV") { _, _ -> share(Store.exportCsv(this)) }
+            .setNeutralButton("异常名单") { _, _ -> showAbnormal(Store.exportAbnormal(this)) }
+            .setNegativeButton("取消", null)
             .show()
     }
 
