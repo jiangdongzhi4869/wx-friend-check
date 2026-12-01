@@ -90,7 +90,7 @@ class CheckService : AccessibilityService() {
             val bar = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                setPadding((6 * d).toInt(), (4 * d).toInt(), (6 * d).toInt(), (4 * d).toInt())
+                setPadding((2 * d).toInt(), (4 * d).toInt(), (2 * d).toInt(), (4 * d).toInt())
                 background = GradientDrawable().apply {
                     cornerRadius = 70f
                     setColor(0xD9000000.toInt())
@@ -100,7 +100,7 @@ class CheckService : AccessibilityService() {
                 text = if (Running.paused) "继续" else "暂停"
                 setTextColor(Color.WHITE)
                 textSize = 15f
-                maxLines = 1
+                maxLines = 4
                 gravity = Gravity.CENTER
                 setPadding(0, (10 * d).toInt(), 0, (10 * d).toInt())
                 layoutParams = LinearLayout.LayoutParams(
@@ -115,13 +115,13 @@ class CheckService : AccessibilityService() {
                 setBackgroundColor(0x55FFFFFF)
                 // ★ 注意：这里不能用 MATCH_PARENT —— 竖排时会把整个悬浮窗
                 //   撑到 1200px 宽，直接盖住通讯录好友名，点击全被吃掉。
-                layoutParams = LinearLayout.LayoutParams((40 * d).toInt(), 2)
+                layoutParams = LinearLayout.LayoutParams((16 * d).toInt(), 2)
             }
             val stop = TextView(this).apply {
                 text = "停止"
                 setTextColor(0xFFFF6B6B.toInt())
                 textSize = 15f
-                maxLines = 1
+                maxLines = 4
                 gravity = Gravity.CENTER
                 setPadding(0, (10 * d).toInt(), 0, (10 * d).toInt())
                 layoutParams = LinearLayout.LayoutParams(
@@ -137,10 +137,10 @@ class CheckService : AccessibilityService() {
             bar.addView(divider)
             bar.addView(stop)
 
-            // ★ 按最长文案的实际像素宽算条宽，系统字体调大也不会把「暂停」挤成竖排。
-            val widest = listOf("暂停", "继续", "停止", "停止中…")
-                .maxOf { pause.paint.measureText(it) }
-            val barW = (widest + 40 * d).toInt()
+            // ★ 2026-12-01 用户要求：窄条、文字竖排（一个字一行），少占屏幕。
+            //   宽度按一个汉字的实际像素算，换行由 TextView 自己完成。
+            val charW = pause.paint.measureText("暂")
+            val barW = (charW + 10 * d).toInt()
 
             // ★ 2026-12-01：贴屏幕右边缘、上下排列，纵向放在屏幕高度 60% 处，
             //   避开通讯录的名字列、聊天输入栏和转账页按钮。
