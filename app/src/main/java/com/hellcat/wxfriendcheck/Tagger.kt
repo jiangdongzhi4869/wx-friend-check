@@ -1,6 +1,7 @@
 package com.hellcat.wxfriendcheck
 
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 
 /**
  * 给异常好友打标签。
@@ -243,7 +244,10 @@ class Tagger(private val ctx: android.content.Context) {
             return false
         }
         // 已经是选中状态就别点，点了反而会取消
-        if (node.isCheckable && node.isChecked) return true
+        // （API 36 起 isChecked 弃用，改用兼容库的三态 checked）
+        val checked = AccessibilityNodeInfoCompat.wrap(node).checked ==
+            AccessibilityNodeInfoCompat.CHECKED_STATE_TRUE
+        if (node.isCheckable && checked) return true
         ops.gestureClick(node)
         flow.sleep(500)
         return true

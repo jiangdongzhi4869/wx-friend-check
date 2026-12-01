@@ -11,10 +11,10 @@ rem ============================================================
 set "PROJ=%~dp0"
 cd /d "%PROJ%"
 
-set "JAVA_HOME=E:\AndroidBuild\jdk-17"
+set "JAVA_HOME=E:\AndroidBuild\jdk-25"
 set "ANDROID_HOME=E:\AndroidBuild\android-sdk"
 set "ANDROID_SDK_ROOT=%ANDROID_HOME%"
-set "GRADLE=E:\AndroidBuild\gradle-8.13\bin\gradle.bat"
+set "GRADLE=E:\AndroidBuild\gradle-9.9.3\bin\gradle.bat"
 
 if not exist "%JAVA_HOME%\bin\java.exe" (
   echo [ERROR] JDK not found: %JAVA_HOME%
