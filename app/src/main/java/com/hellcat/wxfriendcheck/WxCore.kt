@@ -384,41 +384,6 @@ class NodeOps(private val service: CheckService) {
         return swipe(dm.heightPixels * 0.72f, dm.heightPixels * 0.47f)
     }
 
-    /** 顶部标题栏里文字为 [text] 的节点（排除底部同名 tab）。 */
-    fun findTopTitleNode(text: String): android.view.accessibility.AccessibilityNodeInfo? {
-        val dm = service.resources.displayMetrics
-        for (n in currentNodes()) {
-            if (!isOnScreen(n)) continue
-            if (n.text?.toString() != text) continue
-            val r = android.graphics.Rect()
-            try {
-                n.getBoundsInScreen(r)
-            } catch (_: Throwable) {
-                continue
-            }
-            if (r.centerY() < dm.heightPixels * 0.2f) return n
-        }
-        return null
-    }
-
-    /** 同一位置快速点两下（微信里双击顶部标题 = 列表回到顶部）。 */
-    fun doubleTapAt(x: Int, y: Int): Boolean {
-        return try {
-            val p1 = android.graphics.Path().apply { moveTo(x.toFloat(), y.toFloat()) }
-            val p2 = android.graphics.Path().apply { moveTo(x.toFloat(), y.toFloat()) }
-            val s1 = android.accessibilityservice.GestureDescription.StrokeDescription(p1, 0L, 55L)
-            val s2 = android.accessibilityservice.GestureDescription.StrokeDescription(p2, 150L, 55L)
-            val gesture = android.accessibilityservice.GestureDescription.Builder()
-                .addStroke(s1)
-                .addStroke(s2)
-                .build()
-            service.dispatchGesture(gesture, null, null)
-            true
-        } catch (_: Throwable) {
-            false
-        }
-    }
-
     /** 按屏幕坐标点一下（用于没有文字/描述可定位的图标，如微信搜索放大镜）。 */
     fun tapAt(x: Int, y: Int): Boolean {
         return try {
