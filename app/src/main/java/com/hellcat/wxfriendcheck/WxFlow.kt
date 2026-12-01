@@ -300,20 +300,62 @@ class WxFlow(private val svc: CheckService) {
         return ops.swipeUp()
     }
 
+    /** 双击顶部「通讯录」标题，让列表瞬间回到顶端（微信原生行为）。 */
+    private fun doubleTapTitle(): Boolean {
+        val node = runCatching { ops.findTopTitleNode(WxTexts.CONTACTS_TAB) }.getOrNull() ?: return false
+        val r = android.graphics.Rect()
+        try {
+            node.getBoundsInScreen(r)
+        } catch (_: Throwable) {
+            return false
+        }
+        if (r.width() <= 0 || r.height() <= 0) return false
+        return ops.doubleTapAt(r.centerX(), r.centerY())
+    }
+
+    /** 通讯录顶部的系统条目「新的朋友」可见 => 列表基本在顶部。 */
+    private fun atContactTop(): Boolean = allText().contains("新的朋友")
+
     /**
      * 把通讯录滚回最顶端。
      * ★ 扫描开始时必须调用：列表可能停在底部，否则当前屏上方的好友会被漏掉。
+     *
+     * ★ 2026-12-01：不再盲目下滑固定次数（次数不好控制），
+     *   改为**双击顶部「通讯录」标题**回顶（微信原生支持），
+     *   再用顶部系统条目「新的朋友」是否可见来验证；实在不行才退回慢滑。
      */
     fun scrollToTop() {
+        repeat(3) {
+            if (atContactTop()) return
+            if (doubleTapTitle()) {
+                sleep(800)
+                if (atContactTop()) return
+            }
+            if (!ops.swipeDown()) return
+            sleep(500)
+        }
+        Logx.w("双击标题回顶后仍未看到「新的朋友」，改用连续慢滑兜底")
         var last = ""
-        repeat(40) {
+        repeat(15) {
+            if (atContactTop()) return
             val cur = visibleContacts().joinToString("|")
             if (cur == last) return
             last = cur
             if (!ops.swipeDown()) return
             sleep(450)
         }
-        Logx.w("滚回顶部超过 40 次，可能没到顶")
+        Logx.w("滚回顶部超过 15 次，可能没到顶")
+    }
+
+    /** 通讯录底部的「XX个朋友」总数标记是否可见 —— 看到它说明列表已到底。 */
+    fun friendCountVisible(): Boolean {
+        val re = Regex("\\d+\\s*个朋友")
+        for (n in runCatching { ops.currentNodes() }.getOrElse { emptyList() }) {
+            if (!runCatching { ops.isOnScreen(n) }.getOrDefault(false)) continue
+            val t = n.text?.toString().orEmpty()
+            if (t.isNotEmpty() && re.containsMatchIn(t)) return true
+        }
+        return false
     }
 
     // ---------- 单个好友检测 ----------

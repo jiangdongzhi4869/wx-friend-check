@@ -102,6 +102,8 @@ class Scanner(private val ctx: Context) {
         var round = 0
         var lastNames: List<String> = emptyList()
         var idleRounds = 0
+        var endSeen = false     // 是否已看到底部「XX个朋友」标记
+        var endScrolls = 0      // 看到标记之后又滑了几次
 
         while (!Running.stopRequested) {
             round++
@@ -117,10 +119,23 @@ class Scanner(private val ctx: Context) {
             // 诊断：连标题一起打印，确认采集时确实在通讯录页
             Logx.i("第 $round 轮：标题=${f.topTitle()} 本屏待测 ${names.size} 位：${names.take(10).joinToString(" | ")}")
 
+            // ★ 2026-12-01：底部「XX个朋友」是列表末尾的可靠标志，看到后最多再滑两次就收工
+            if (!endSeen && f.friendCountVisible()) {
+                endSeen = true
+                Logx.i("看到底部「个朋友」标记，再滑 2 次确认后结束")
+            }
+
             if (names.isEmpty()) {
                 // 本屏都测过了，往下滚。
                 // ★ 2026-11-30：不能把「本轮没有待测」当成空转 —— 续跑时中间
                 //   全是已测的人很正常。只有「滚完画面没变化」才算一次空转。
+                if (endSeen) {
+                    endScrolls++
+                    if (endScrolls > 2) {
+                        Logx.i("已到通讯录末尾（朋友总数标记），结束扫描")
+                        break
+                    }
+                }
                 val before = f.visibleContacts()
                 if (!f.scrollDown()) {
                     Logx.i("已滚到底")
