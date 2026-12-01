@@ -153,7 +153,14 @@ class Tagger(private val ctx: android.content.Context) {
 
         val t = flow.allText()
         if (!t.contains(rec.wxid)) {
-            Logx.w("打标签：没进到 ${rec.name} 的资料页，当前页：${t.take(60).replace("\n", " ")}")
+            // 只记页面标记，不记页面文字/好友名，便于定位是哪一步没走通
+            val marks = buildString {
+                if (flow.isMainTabBar(t)) append("主界面 ")
+                if (t.contains("聊天信息")) append("聊天信息 ")
+                if (t.contains("搜索")) append("搜索 ")
+                if (t.contains("通讯录标签")) append("标签管理 ")
+            }
+            Logx.w("打标签：没进到资料页（页面标记：${marks.ifBlank { "未知" }}）")
             return false
         }
         return true
@@ -175,6 +182,10 @@ class Tagger(private val ctx: android.content.Context) {
         var rightMost = -1
         for (n in ops.currentNodes()) {
             if (!runCatching { ops.isOnScreen(n) }.getOrDefault(false)) continue
+            // ★ 2026-12-01 实机教训：无障碍树里混着状态栏窗口（systemui），
+            //   状态栏图标可点击且位于右上角，会被当成「···」点下去，
+            //   结果把通知栏拉了下来。必须只认微信自己的节点。
+            if (n.packageName?.toString() != CheckService.PKG_WECHAT) continue
             if (!n.isClickable) continue
             val r = android.graphics.Rect()
             n.getBoundsInScreen(r)
@@ -193,6 +204,7 @@ class Tagger(private val ctx: android.content.Context) {
         var leftMost = Int.MAX_VALUE
         for (n in ops.currentNodes()) {
             if (!runCatching { ops.isOnScreen(n) }.getOrDefault(false)) continue
+            if (n.packageName?.toString() != CheckService.PKG_WECHAT) continue
             if (!n.isClickable) continue
             val r = android.graphics.Rect()
             n.getBoundsInScreen(r)
