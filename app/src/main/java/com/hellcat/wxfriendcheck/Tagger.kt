@@ -99,9 +99,17 @@ class Tagger(private val ctx: android.content.Context) {
             Logx.w("打标签：回不到微信首页")
             return false
         }
-        val dm = svc.resources.displayMetrics
-        // 微信首页右上角的放大镜没有文字/描述，只能按屏幕比例点
-        ops.tapAt((dm.widthPixels * 0.83f).toInt(), (dm.heightPixels * 0.073f).toInt())
+        // ★ 2026-12-01：右上角放大镜节点自带 content-desc「搜索」，
+        //   按描述找图标再手势点击，不再用屏幕比例坐标（换分辨率会点偏）。
+        val magnifier = ops.currentNodes().firstOrNull {
+            val d = it.contentDescription?.toString().orEmpty()
+            d == "搜索" && runCatching { ops.isOnScreen(it) }.getOrDefault(false)
+        } ?: ops.findByDesc("搜索")
+        if (magnifier == null) {
+            Logx.w("打标签：找不到搜索图标")
+            return false
+        }
+        ops.gestureClick(magnifier)
         flow.sleep(1200)
         val edit = ops.currentNodes().firstOrNull {
             it.className?.toString() == "android.widget.EditText" &&
