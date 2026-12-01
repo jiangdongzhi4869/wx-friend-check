@@ -113,15 +113,23 @@ class Scanner(private val ctx: Context) {
         var endScrolls = 0      // 看到标记之后又滑了几次
         var sessionCount = 0    // 本次会话新检测的数量（试跑条数按它算，续跑不受影响）
         var lastSaveAt = 0L     // 落盘节流：最多每 15 秒写一次全量
+        var limitHit = false    // 停止原因：达到试跑上限（区别于用户点停止）
+        var gotoFails = 0       // 连续回不到通讯录的次数，防止服务被重绑后无限空转
 
         while (!Running.stopRequested) {
             round++
             // 回到通讯录顶层再收集，避免滚动位置漂移
             if (!f.gotoContactList()) {
-                Logx.w("第 $round 轮回不到通讯录，重试")
+                gotoFails++
+                Logx.w("第 $round 轮回不到通讯录，重试（$gotoFails/15）")
+                if (gotoFails >= 15) {
+                    Logx.e("连续 15 次回不到通讯录，终止扫描（无障碍服务可能已断开）")
+                    break
+                }
                 f.sleep(1000)
                 continue
             }
+            gotoFails = 0
 
             // ★ 同名好友按「本屏出现顺序」编号：第一屏看到两个张三就是 张三#0、张三#1，
             //   分别检测、分别落盘，不再互相覆盖或漏掉第二个。
@@ -183,6 +191,7 @@ class Scanner(private val ctx: Context) {
 
                 if (Running.limit > 0 && sessionCount >= Running.limit) {
                     Logx.i("本次已达上限 ${Running.limit}，停止")
+                    limitHit = true
                     Running.stopRequested = true
                     break
                 }
@@ -191,7 +200,16 @@ class Scanner(private val ctx: Context) {
                 Running.lastStatusText = "正在检测：$name"
                 Running.notifyUi()
 
-                val st = f.checkFriend(name, seq)
+                // ★ 2026-12-01：系统重绑无障碍服务时 ops 会短暂为 null，
+                //   checkFriend 可能直接抛 IllegalStateException。捕获后按「无法判定」
+                //   处理并继续下一轮，不能让一个好友的异常把整趟扫描带崩。
+                val st = try {
+                    f.checkFriend(name, seq)
+                } catch (t: Throwable) {
+                    if (Running.stopRequested) break
+                    Logx.e("检测 ${Logx.maskName(name)} 时异常，按无法判定跳过", t)
+                    FriendStatus.UNKNOWN
+                }
                 if (Running.stopRequested) {
                     // 停止是“立即中止”：这条没测完的结果不落盘，避免留下假的 UNKNOWN
                     Logx.w("已停止，当前好友结果不记录")
@@ -228,7 +246,8 @@ class Scanner(private val ctx: Context) {
         }
 
         if (Running.stopRequested) {
-            Logx.w("已被用户停止")
+            if (limitHit) Logx.i("已达到试跑上限，结束本次扫描")
+            else Logx.w("已被用户停止")
             // 尽力退回微信主界面，别把手机停在转账页/聊天页
             runCatching { f.backToMainTab() }
         }

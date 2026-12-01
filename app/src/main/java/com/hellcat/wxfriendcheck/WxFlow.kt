@@ -15,14 +15,23 @@ import android.view.accessibility.AccessibilityNodeInfo
  *   - 一旦检测到支付密码页，立刻 BACK 退出，并记为「正常」。
  *   - 全程不发送任何消息。
  */
-class WxFlow(private val svc: CheckService) {
+class WxFlow(private val initialSvc: CheckService) {
+
+    /**
+     * ★ 2026-12-01 实机教训：系统可能中途重绑无障碍服务（UiAutomation、省电策略等），
+     *   旧实例的 rootInActiveWindow 从此永远是 null，扫描会卡死在「拉不起微信」。
+     *   所以每次都取当前活着的实例，旧实例只作断线瞬间的兜底。
+     */
+    private val svc: CheckService
+        get() = Running.service ?: initialSvc
 
     /** 通讯录兜底识别只警告一次，避免刷屏。 */
     @Volatile
     private var fallbackWarned = false
 
     private val ops: NodeOps
-        get() = svc.ops ?: throw IllegalStateException("无障碍服务未就绪")
+        get() = (Running.service ?: initialSvc).ops
+            ?: throw IllegalStateException("无障碍服务未就绪")
 
     // ---------- 基础 ----------
 
@@ -227,7 +236,13 @@ class WxFlow(private val svc: CheckService) {
     }
 
     /** 从首页点到通讯录 tab。 */
-    fun gotoContactList(): Boolean {
+    /**
+     * ★ 2026-12-01：系统重绑无障碍服务时 ops 会短暂为 null，所有导航都可能
+     *   抛 IllegalStateException。对外一律不抛，失败返回 false，让扫描外层重试。
+     */
+    fun gotoContactList(): Boolean = runCatching { gotoContactListInner() }.getOrDefault(false)
+
+    private fun gotoContactListInner(): Boolean {
         // ★ 2026-11-30：已经在通讯录页就直接用，别再回「微信」tab 再进一次 ——
         //   来回跳会重置列表滚动位置，导致每次只看第一屏。
         if (isContactList()) return true
@@ -288,11 +303,11 @@ class WxFlow(private val svc: CheckService) {
         return false
     }
 
-    fun scrollDown(): Boolean {
+    fun scrollDown(): Boolean = runCatching {
         // ★ 2026-11-30 实机：ACTION_SCROLL_FORWARD 在微信通讯录上不可靠
         //   （可能作用到外层 ViewPager，列表不动）。改用手势上滑。
-        return ops.swipeUp()
-    }
+        ops.swipeUp()
+    }.getOrDefault(false)
 
     /** 双击顶部「通讯录」标题，让列表瞬间回到顶端（微信原生行为）。 */
     private fun doubleTapTitle(): Boolean {
@@ -350,7 +365,10 @@ class WxFlow(private val svc: CheckService) {
      *   正解：**只认 rid 尾部为 kbq 的 TextView**，这是微信通讯录里
      *   真正的联系人名字控件，字母索引是 cfx，系统条目是 obc/n9/srb/dgz。
      */
-    fun visibleContacts(): List<String> {
+    fun visibleContacts(): List<String> =
+        runCatching { visibleContactsInner() }.getOrDefault(emptyList())
+
+    private fun visibleContactsInner(): List<String> {
         val out = mutableListOf<String>()
         for (n in ops.currentNodes()) {
             val rid = n.viewIdResourceName.orEmpty()

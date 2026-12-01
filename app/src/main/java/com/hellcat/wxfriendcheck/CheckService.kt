@@ -44,6 +44,8 @@ class CheckService : AccessibilityService() {
         ops = NodeOps(this)
         Running.setService(this)
         Logx.i("无障碍服务已连接")
+        // 重绑（系统回收/测试自动化）后把悬浮条挂回来，扫描才能继续控制
+        if (Running.running) runCatching { showControlOverlay() }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
