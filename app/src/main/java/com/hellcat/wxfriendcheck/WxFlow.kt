@@ -451,23 +451,17 @@ class WxFlow(private val initialSvc: CheckService) {
         }
         val node = list.getOrNull(occurrence) ?: list.lastOrNull()
         if (node == null) {
-            Logx.wSafe(
-                "通讯录里找不到精确匹配的 $name（可能是同名或列表变动）",
-                "通讯录里找不到精确匹配的 ${Logx.maskName(name)}（可能是同名或列表变动）"
-            )
+            Logx.w("通讯录里找不到精确匹配的 $name（可能是同名或列表变动）")
             return false
         }
         // ★ 好友名的 TextView(kbq) 本身不可点击，可点的是外层容器。
         //   直接 performAction 会失败，改用「手势点名字所在坐标」最稳。
         val dbg = android.graphics.Rect()
         node.getBoundsInScreen(dbg)
-        Logx.iSafe(
-            "点击 $name：bounds=$dbg nodeClick=${node.isClickable} 标题=${topTitle()}",
-            "点击 ${Logx.maskName(name)}：bounds=$dbg nodeClick=${node.isClickable} 标题=${topTitle()}"
-        )
+        Logx.i("点击 $name：bounds=$dbg nodeClick=${node.isClickable} 标题=${topTitle()}")
         val clicked = rollUpAndClick(node)
         if (!clicked) {
-            Logx.wSafe("点不开 $name", "点不开 ${Logx.maskName(name)}")
+            Logx.w("点不开 $name")
             return false
         }
         // ★ 提速：不再固定等 750ms，页面一出来就走（最多等 2 秒）
@@ -482,10 +476,7 @@ class WxFlow(private val initialSvc: CheckService) {
         // ★ 2026-11-30：点好友后可能停在意外页面（实测进过朋友圈个人页）。
         //   只要不是「资料页 / 聊天页」，立刻退回通讯录，避免后面连续失败。
         if (!isProfile(t)) {
-            Logx.wSafe(
-                "点 $name 后停在意外页面，退回通讯录",
-                "点 ${Logx.maskName(name)} 后停在意外页面，退回通讯录"
-            )
+            Logx.w("点 $name 后停在意外页面，退回通讯录")
             returnToContactList()
             return false
         }
@@ -794,10 +785,7 @@ class WxFlow(private val initialSvc: CheckService) {
         //   这里只看可见文字：聊天记录里的「支付密码」字样在离屏页面里也会被全树扫描命中，
         //   用 allRawText 会误停整轮。真正进入转账/支付页后的闸门仍用全树。
         if (PayGuard.isDanger(allText())) {
-            Logx.wSafe(
-                "⚠ 开始检测 $name 前已在支付区，先撤离",
-                "⚠ 开始检测 ${Logx.maskName(name)} 前已在支付区，先撤离"
-            )
+            Logx.w("⚠ 开始检测 $name 前已在支付区，先撤离")
             escapePaymentArea()
             if (PayGuard.isDanger(allText())) {
                 Logx.e("无法脱离支付区，暂停检测，请人工检查手机")
@@ -809,12 +797,12 @@ class WxFlow(private val initialSvc: CheckService) {
         }
 
         if (!openFriendChat(name, seq)) {
-            Logx.wSafe("$name 打不开聊天", "${Logx.maskName(name)} 打不开聊天")
+            Logx.w("$name 打不开聊天")
             return FriendStatus.FAILED
         }
 
         if (overtime()) {
-            Logx.wSafe("$name 处理超过 90 秒，放弃", "${Logx.maskName(name)} 处理超过 90 秒，放弃")
+            Logx.w("$name 处理超过 90 秒，放弃")
             returnToContactList()
             return FriendStatus.FAILED
         }
@@ -822,19 +810,16 @@ class WxFlow(private val initialSvc: CheckService) {
         if (!openTransferPage()) {
             if (lastNoTransferInPanel) {
                 // 功能面板没有「转账」：本人账号或系统会话，不是检测失败
-                Logx.iSafe(
-                    "$name 没有转账入口（本人/系统账号），跳过",
-                    "${Logx.maskName(name)} 没有转账入口（本人/系统账号），跳过"
-                )
+                Logx.i("$name 没有转账入口（本人/系统账号），跳过")
                 returnToContactList()
                 return FriendStatus.SKIPPED
             }
-            Logx.wSafe("$name 进不了转账页", "${Logx.maskName(name)} 进不了转账页")
+            Logx.w("$name 进不了转账页")
             return FriendStatus.FAILED
         }
 
         if (overtime()) {
-            Logx.wSafe("$name 处理超过 90 秒，放弃", "${Logx.maskName(name)} 处理超过 90 秒，放弃")
+            Logx.w("$name 处理超过 90 秒，放弃")
             returnToContactList()
             return FriendStatus.FAILED
         }

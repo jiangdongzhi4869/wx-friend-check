@@ -143,9 +143,9 @@ class Scanner(private val ctx: Context) {
             }
             lastBeat.set(System.currentTimeMillis())
             // 诊断：连标题一起打印，确认采集时确实在通讯录页
-            Logx.iSafe(
-                "第 $round 轮：标题=${f.topTitle()} 本屏待测 ${names.size} 位：${names.take(10).joinToString(" | ") { it.first }}",
-                "第 $round 轮：标题=${f.topTitle()} 本屏待测 ${names.size} 位：${names.take(10).joinToString(" | ") { Logx.maskName(it.first) }}"
+            Logx.i(
+                "第 $round 轮：标题=${f.topTitle()} 本屏待测 ${names.size} 位：" +
+                    names.take(10).joinToString(" | ") { it.first }
             )
 
             // ★ 2026-12-01：底部「XX个朋友」是列表末尾的可靠标志，看到后最多再滑两次就收工
@@ -207,7 +207,7 @@ class Scanner(private val ctx: Context) {
                     f.checkFriend(name, seq)
                 } catch (t: Throwable) {
                     if (Running.stopRequested) break
-                    Logx.e("检测 ${Logx.maskName(name)} 时异常，按无法判定跳过", t)
+                    Logx.e("检测 $name 时异常，按无法判定跳过", t)
                     FriendStatus.UNKNOWN
                 }
                 if (Running.stopRequested) {
@@ -235,10 +235,7 @@ class Scanner(private val ctx: Context) {
                 Running.progressDone = done.size
                 Running.lastStatusText = "$name → ${st.label}"
                 Running.notifyUi()
-                Logx.iSafe(
-                    "结果：$name = ${st.label}",
-                    "结果：${Logx.maskName(name)} = ${st.label}"
-                )
+                Logx.i("结果：$name = ${st.label}")
                 lastBeat.set(System.currentTimeMillis())
 
                 f.sleepInterruptible(Running.stepDelayMs)
