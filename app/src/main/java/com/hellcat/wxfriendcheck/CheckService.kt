@@ -138,7 +138,12 @@ class CheckService : AccessibilityService() {
                 "WxFriendCheck:wake"
             )
             wl.acquire(3000)
-            wl.release()
+            try {
+                // 给系统留出点亮屏幕的时间，别点亮后立刻放锁导致又熄屏
+                Thread.sleep(500)
+            } finally {
+                if (wl.isHeld) wl.release()
+            }
         } catch (t: Throwable) {
             Logx.e("唤醒屏幕失败", t)
         }

@@ -26,11 +26,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnStart: Button
     private lateinit var btnPause: Button
     private lateinit var btnStop: Button
+    private lateinit var btnTag: Button
     private lateinit var etLimit: EditText
     private lateinit var etDelay: EditText
 
     private lateinit var tvNormal: TextView
     private lateinit var tvDeleted: TextView
+    private lateinit var tvBlocked: TextView
+    private lateinit var tvAbnormal: TextView
     private lateinit var tvUnknown: TextView
     private lateinit var tvSkipped: TextView
     private lateinit var pbProgress: ProgressBar
@@ -51,10 +54,13 @@ class MainActivity : AppCompatActivity() {
         btnStart = findViewById(R.id.btnStart)
         btnPause = findViewById(R.id.btnPause)
         btnStop = findViewById(R.id.btnStop)
+        btnTag = findViewById(R.id.btnTag)
         etLimit = findViewById(R.id.etLimit)
         etDelay = findViewById(R.id.etDelay)
         tvNormal = findViewById(R.id.tvNormal)
         tvDeleted = findViewById(R.id.tvDeleted)
+        tvBlocked = findViewById(R.id.tvBlocked)
+        tvAbnormal = findViewById(R.id.tvAbnormal)
         tvUnknown = findViewById(R.id.tvUnknown)
         tvSkipped = findViewById(R.id.tvSkipped)
         pbProgress = findViewById(R.id.pbProgress)
@@ -105,7 +111,7 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnExport).setOnClickListener { showExportDialog() }
 
-        findViewById<Button>(R.id.btnTag).setOnClickListener { startTagging() }
+        btnTag.setOnClickListener { startTagging() }
 
         findViewById<LinearLayout>(R.id.advancedHeader).setOnClickListener {
             val open = advancedPanel.visibility == View.VISIBLE
@@ -143,12 +149,17 @@ class MainActivity : AppCompatActivity() {
 
         tvNormal.text = Store.countBy(FriendStatus.NORMAL).toString()
         tvDeleted.text = Store.countBy(FriendStatus.DELETED).toString()
+        tvBlocked.text = Store.countBy(FriendStatus.BLOCKED).toString()
+        tvAbnormal.text = Store.countBy(FriendStatus.ACCOUNT_ABNORMAL).toString()
         tvUnknown.text = Store.countBy(FriendStatus.UNKNOWN).toString()
         tvSkipped.text = Store.countBy(FriendStatus.SKIPPED).toString()
 
-        btnStart.isEnabled = !Running.running
+        // 检测和打标签互斥：任一在跑，另一个入口也禁用
+        val idle = !Running.running && !Running.busy
+        btnStart.isEnabled = idle
         btnPause.isEnabled = Running.running
         btnStop.isEnabled = Running.running
+        btnTag.isEnabled = idle
     }
 
     private fun appendLog(line: String) {
@@ -179,6 +190,10 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "间隔太短容易点错人，请设 300 以上", Toast.LENGTH_LONG).show()
             return
         }
+        if (Running.busy) {
+            Toast.makeText(this, "正在打标签，等它结束再检测", Toast.LENGTH_SHORT).show()
+            return
+        }
 
         AlertDialog.Builder(this)
             .setTitle("确认开始检测")
@@ -191,7 +206,7 @@ class MainActivity : AppCompatActivity() {
                 • 对方不会收到任何提示
                 • 建议插电、别锁屏、别打断
 
-                本次：${if (limit == 0) "全部好友" else "前 $limit 位"}
+                本次：${if (limit == 0) "全部好友" else "$limit 位"}
                 单步间隔：${delay}ms
 
                 预计每个好友 5~15 秒。
@@ -233,8 +248,8 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "请先开启无障碍权限", Toast.LENGTH_SHORT).show()
             return
         }
-        if (Running.running) {
-            Toast.makeText(this, "正在检测中，先等检测结束", Toast.LENGTH_SHORT).show()
+        if (Running.running || Running.busy) {
+            Toast.makeText(this, "已有任务在跑，先等它结束", Toast.LENGTH_SHORT).show()
             return
         }
         val abnormal = Store.all().count { it.status.isAbnormal }

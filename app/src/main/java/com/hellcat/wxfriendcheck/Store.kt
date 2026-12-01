@@ -89,15 +89,22 @@ object Store {
                 put("savedAt", System.currentTimeMillis())
                 put("records", arr)
             }
-            file(ctx).writeText(root.toString())
+            // ★ 先写临时文件再重命名：写到一半断电/被杀也不会留下半截 JSON
+            val target = file(ctx)
+            val tmp = File(target.parentFile, "${target.name}.tmp")
+            tmp.writeText(root.toString())
+            if (!tmp.renameTo(target)) {
+                target.delete()
+                check(tmp.renameTo(target)) { "rename tmp -> results.json 失败" }
+            }
         }.onFailure { Logx.e("保存结果失败", it) }
     }
 
     @Synchronized
     fun load(ctx: Context) {
+        val f = file(ctx)
+        if (!f.exists()) return
         runCatching {
-            val f = file(ctx)
-            if (!f.exists()) return
             val root = JSONObject(f.readText())
             startedAt = root.optLong("startedAt")
             val arr = root.optJSONArray("records") ?: return
@@ -107,7 +114,11 @@ object Store {
                 if (rec.name.isNotBlank()) map[rec.name] = rec
             }
             Logx.i("已载入上次结果 ${map.size} 条")
-        }.onFailure { Logx.e("载入结果失败", it) }
+        }.onFailure {
+            Logx.e("载入结果失败", it)
+            // 损坏的文件改名留底，别静默清空（用户可能还想抢救）
+            runCatching { f.renameTo(File(f.parentFile, "results.json.bad")) }
+        }
     }
 
     // ---------- 导出 ----------

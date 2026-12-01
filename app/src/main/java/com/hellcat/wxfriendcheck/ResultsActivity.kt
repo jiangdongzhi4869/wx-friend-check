@@ -33,6 +33,8 @@ class ResultsActivity : AppCompatActivity() {
         chips[FriendStatus.UNKNOWN] = findViewById(R.id.chipUnknown)
         chips[FriendStatus.SKIPPED] = findViewById(R.id.chipSkipped)
         chips[FriendStatus.FAILED] = findViewById(R.id.chipFailed)
+        chips[FriendStatus.NORMAL] = findViewById(R.id.chipNormal)
+        chips[FriendStatus.ACCOUNT_ABNORMAL] = findViewById(R.id.chipAbnormal)
 
         for ((status, chip) in chips) {
             chip.setOnClickListener { setFilter(status) }
@@ -50,6 +52,9 @@ class ResultsActivity : AppCompatActivity() {
         chips[FriendStatus.UNKNOWN]?.text = "无法判定 ${Store.countBy(FriendStatus.UNKNOWN)}"
         chips[FriendStatus.SKIPPED]?.text = "已跳过 ${Store.countBy(FriendStatus.SKIPPED)}"
         chips[FriendStatus.FAILED]?.text = "失败 ${Store.countBy(FriendStatus.FAILED)}"
+        chips[FriendStatus.NORMAL]?.text = "正常 ${Store.countBy(FriendStatus.NORMAL)}"
+        chips[FriendStatus.ACCOUNT_ABNORMAL]?.text =
+            "账号异常 ${Store.countBy(FriendStatus.ACCOUNT_ABNORMAL)}"
     }
 
     private fun setFilter(f: FriendStatus?) {

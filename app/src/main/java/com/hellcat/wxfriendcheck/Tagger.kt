@@ -23,8 +23,12 @@ class Tagger(private val ctx: android.content.Context) {
         private set
 
     fun start() {
-        if (running) return
+        if (running || Running.running || Running.busy) {
+            Logx.w("打标签：已有任务在跑，忽略")
+            return
+        }
         running = true
+        Running.busy = true
         Thread({ runAll() }, "WxTag").start()
     }
 
@@ -61,7 +65,8 @@ class Tagger(private val ctx: android.content.Context) {
             for ((i, rec) in todo.withIndex()) {
                 if (!running) break
                 val query = if (rec.wxid.startsWith("wxid_")) rec.name else rec.wxid
-                Logx.i("打标签 ${i + 1}/${todo.size}：${rec.name}（搜索：$query）")
+                val maskedQuery = if (query == rec.name) Logx.maskName(query) else Logx.maskId(query)
+                Logx.i("打标签 ${i + 1}/${todo.size}：${Logx.maskName(rec.name)}（搜索：$maskedQuery）")
                 if (tagOne(rec, query)) {
                     ok++
                     rec.tagged = true
@@ -77,6 +82,8 @@ class Tagger(private val ctx: android.content.Context) {
             Logx.e("打标签异常终止", t)
         } finally {
             running = false
+            Running.busy = false
+            Running.notifyUi()
             Logx.i("打标签结束：成功 $ok，失败 $fail")
         }
     }
@@ -129,7 +136,7 @@ class Tagger(private val ctx: android.content.Context) {
 
     private fun openProfile(rec: FriendRecord): Boolean {
         if (!tapContactResult(rec.name)) {
-            Logx.w("打标签：搜不到 ${rec.name}（${rec.wxid}）")
+            Logx.w("打标签：搜不到 ${Logx.maskName(rec.name)}（${Logx.maskId(rec.wxid)}）")
             return false
         }
         flow.sleep(1200)

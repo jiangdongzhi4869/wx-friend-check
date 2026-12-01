@@ -5,6 +5,10 @@ package com.hellcat.wxfriendcheck
  */
 object Running {
     @Volatile var running = false
+
+    /** 检测或打标签，任一占用。用于互斥，避免两个引擎同时点微信。 */
+    @Volatile var busy = false
+
     @Volatile var paused = false
     @Volatile var stopRequested = false
 

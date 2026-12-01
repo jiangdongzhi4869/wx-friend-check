@@ -42,6 +42,14 @@ object Logx {
         push("E", if (t == null) msg else "$msg: ${t.javaClass.simpleName}: ${t.message}")
     }
 
+    /** 昵称脱敏：首字 + ***，日志/Logcat 里不出现完整好友名。 */
+    fun maskName(s: String): String =
+        if (s.isBlank()) "***" else s.take(1) + "***"
+
+    /** 微信号脱敏：只留前两位和长度。 */
+    fun maskId(s: String): String =
+        if (s.isBlank()) "(空)" else "${s.take(2)}***(${s.length}位)"
+
     fun dump(): String = synchronized(lines) { lines.joinToString("\n") }
 
     fun clear() = synchronized(lines) { lines.clear() }

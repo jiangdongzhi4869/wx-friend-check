@@ -104,6 +104,7 @@ class Scanner(private val ctx: Context) {
         var idleRounds = 0
         var endSeen = false     // 是否已看到底部「XX个朋友」标记
         var endScrolls = 0      // 看到标记之后又滑了几次
+        var sessionCount = 0    // 本次会话新检测的数量（试跑条数按它算，续跑不受影响）
 
         while (!Running.stopRequested) {
             round++
@@ -117,7 +118,7 @@ class Scanner(private val ctx: Context) {
             val names = f.visibleContacts().filter { it !in done }
             lastBeat.set(System.currentTimeMillis())
             // 诊断：连标题一起打印，确认采集时确实在通讯录页
-            Logx.i("第 $round 轮：标题=${f.topTitle()} 本屏待测 ${names.size} 位：${names.take(10).joinToString(" | ")}")
+            Logx.i("第 $round 轮：标题=${f.topTitle()} 本屏待测 ${names.size} 位：${names.take(10).joinToString(" | ") { Logx.maskName(it) }}")
 
             // ★ 2026-12-01：底部「XX个朋友」是列表末尾的可靠标志，看到后最多再滑两次就收工
             if (!endSeen && f.friendCountVisible()) {
@@ -161,8 +162,8 @@ class Scanner(private val ctx: Context) {
                 if (Running.stopRequested) break
                 while (Running.paused && !Running.stopRequested) f.sleep(150)
 
-                if (Running.limit > 0 && done.size >= Running.limit) {
-                    Logx.i("已达到上限 ${Running.limit}，停止")
+                if (Running.limit > 0 && sessionCount >= Running.limit) {
+                    Logx.i("本次已达上限 ${Running.limit}，停止")
                     Running.stopRequested = true
                     break
                 }
@@ -173,6 +174,7 @@ class Scanner(private val ctx: Context) {
 
                 val st = f.checkFriend(name)
                 done.add(name)
+                sessionCount++
                 Store.put(
                     FriendRecord(
                         name = name,
@@ -185,7 +187,7 @@ class Scanner(private val ctx: Context) {
                 Running.progressDone = done.size
                 Running.lastStatusText = "$name → ${st.label}"
                 Running.notifyUi()
-                Logx.i("结果：$name = ${st.label}")
+                Logx.i("结果：${Logx.maskName(name)} = ${st.label}")
                 lastBeat.set(System.currentTimeMillis())
 
                 f.sleepInterruptible(Running.stepDelayMs)

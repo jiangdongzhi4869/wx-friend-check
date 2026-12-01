@@ -152,9 +152,9 @@ class WxFlow(private val svc: CheckService) {
     /** 好友资料页：有「发消息」按钮。 */
     fun isProfile(t: String): Boolean = t.contains(WxTexts.SEND_MESSAGE)
 
-    /** 聊天页：有输入框特征。 */
+    /** 聊天页：输入栏特征必须成对出现，避免会话列表里出现「发送」误判。 */
     fun isChatting(t: String): Boolean =
-        t.contains("发送") || t.contains("按住 说话") || t.contains("按住说话")
+        t.contains("按住") && (t.contains("说话") || t.contains("转文字"))
 
     /** 转账页：「转账给 XXX」。 */
     fun isRemittance(t: String): Boolean = t.contains("转账给")
@@ -235,10 +235,11 @@ class WxFlow(private val svc: CheckService) {
             return false
         }
         // 点「通讯录」tab（底部）
+        // ★ 2026-12-01：只认精确匹配。contains 会命中微信内置的「通讯录安全助手」，
+        //   点进去后整轮扫描报废。宁可失败重试，也不靠模糊匹配去猜。
         val node = ops.findByText(WxTexts.CONTACTS_TAB, exact = true)
-            ?: ops.findByText(WxTexts.CONTACTS_TAB)
         if (node == null) {
-            Logx.w("找不到通讯录入口")
+            Logx.w("找不到通讯录入口（界面可能还没加载完）")
             return false
         }
         // ★ 2026-11-30 实机修正：底部 tab 的文字控件（rid=icon_tv）本身不可点击，
@@ -250,8 +251,8 @@ class WxFlow(private val svc: CheckService) {
         // 通讯录页可能要点一次才加载
         val ok = waitUntil(3000) { isContactList(allText()) }
         if (!ok) {
-            // 再点一次（首次进入有时候没反应）
-            ops.findByText(WxTexts.CONTACTS_TAB)?.let { rollUpAndClick(it) }
+            // 再点一次（首次进入有时候没反应）—— 同样只认精确匹配
+            ops.findByText(WxTexts.CONTACTS_TAB, exact = true)?.let { rollUpAndClick(it) }
             waitUntil(2000) { isContactList(allText()) }
         }
         return isContactList(allText())
@@ -403,26 +404,28 @@ class WxFlow(private val svc: CheckService) {
     fun openFriendChat(name: String): Boolean {
         if (!gotoContactList()) return false
 
-        var node = ops.findByText(name, exact = true) ?: ops.findByText(name)
+        // ★ 2026-12-01：只允许精确匹配。中文昵称的包含关系太常见
+        //   （张三/张三丰、王总/王总助理），containment 会静默点错人。
+        var node = ops.findByText(name, exact = true)
         var scrolls = 0
         while (node == null && scrolls < 12) {
             if (!scrollDown()) break
             scrolls++
             sleep(500)
-            node = ops.findByText(name, exact = true) ?: ops.findByText(name)
+            node = ops.findByText(name, exact = true)
         }
         if (node == null) {
-            Logx.w("通讯录里找不到 $name")
+            Logx.w("通讯录里找不到精确匹配的 ${Logx.maskName(name)}（可能是同名或列表变动）")
             return false
         }
         // ★ 好友名的 TextView(kbq) 本身不可点击，可点的是外层容器。
         //   直接 performAction 会失败，改用「手势点名字所在坐标」最稳。
         val dbg = android.graphics.Rect()
         node.getBoundsInScreen(dbg)
-        Logx.i("点击 $name：bounds=$dbg nodeClick=${node.isClickable} 标题=${topTitle()}")
+        Logx.i("点击 ${Logx.maskName(name)}：bounds=$dbg nodeClick=${node.isClickable} 标题=${topTitle()}")
         val clicked = rollUpAndClick(node)
         if (!clicked) {
-            Logx.w("点不开 $name")
+            Logx.w("点不开 ${Logx.maskName(name)}")
             return false
         }
         // ★ 提速：不再固定等 750ms，页面一出来就走（最多等 2 秒）
@@ -437,7 +440,7 @@ class WxFlow(private val svc: CheckService) {
         // ★ 2026-11-30：点好友后可能停在意外页面（实测进过朋友圈个人页）。
         //   只要不是「资料页 / 聊天页」，立刻退回通讯录，避免后面连续失败。
         if (!isProfile(t)) {
-            Logx.w("点 $name 后停在意外页面，退回通讯录")
+            Logx.w("点 ${Logx.maskName(name)} 后停在意外页面，退回通讯录")
             returnToContactList()
             return false
         }
@@ -582,8 +585,18 @@ class WxFlow(private val svc: CheckService) {
             escapePaymentArea()
             return FriendStatus.UNKNOWN
         }
-        ops.inputText(input, "0.01")
-        sleep(600)
+        if (!ops.inputText(input, "0.01")) {
+            Logx.w("金额输入失败（ACTION_SET_TEXT 被拒）")
+            return FriendStatus.UNKNOWN
+        }
+        sleep(400)
+        // 校验金额确实写进去了。读不到文本的机型不强判，避免误杀正常流程。
+        val shown = ops.findByIds(NodeIds.REMITTANCE_INPUT)?.text?.toString().orEmpty()
+        if (shown.isNotBlank() && !shown.replace(" ", "").contains("0.01")) {
+            Logx.w("金额未写入（当前长度 ${shown.length}），跳过本好友")
+            return FriendStatus.UNKNOWN
+        }
+        sleep(200)
 
         val btn = ops.findByIds(NodeIds.REMITTANCE_TRANSFER)
             ?: ops.findByText("转账", exact = true)
