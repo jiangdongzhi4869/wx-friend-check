@@ -767,10 +767,10 @@ class WxFlow(private val initialSvc: CheckService) {
 
             // ★ 2026-12-01 提速：BACK 后不再反复等「通讯录出现」。
             //   转账页→聊天页这一步等不到通讯录，整段等待纯浪费；
-            //   改为按页面类型固定等退场动画：转账金额页 / 支付页 1.5 秒，其他 1.2 秒。
+            //   改为按页面类型固定等退场动画：转账金额页 / 支付页 1.5 秒，其他页面 0.5 秒。
             val slow = PayGuard.isDanger(t) || isRemittance(t)
             ops.back()
-            sleep(if (slow) 1500L else 1200L)
+            sleep(if (slow) 1500L else 500L)
         }
         // 兜底：回主界面再进通讯录
         return gotoContactList()
