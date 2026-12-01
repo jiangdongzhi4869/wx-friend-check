@@ -52,13 +52,8 @@ class Tagger(private val ctx: android.content.Context) {
                 Logx.e("打标签：拉不起微信")
                 return
             }
-            ensureTag(TAG_DELETED)
-            ensureTag(TAG_BLOCKED)
-
-            // ★ 先读两个标签现有的成员，已在里面的不重复处理（否则会点掉标签）
-            val alreadyDeleted = loadTaggedNames(TAG_DELETED)
-            val alreadyBlocked = loadTaggedNames(TAG_BLOCKED)
-            val already = alreadyDeleted + alreadyBlocked
+            // ★ 一次进出标签页：检查/新建两个标签 + 读现有成员
+            val already = prepareTags()
             val todo = targets.filter { it.name !in already }
             Logx.i("打标签：已在标签里的 ${already.size} 位跳过，本次处理 ${todo.size} 位")
             if (todo.isEmpty()) return
@@ -403,42 +398,93 @@ class Tagger(private val ctx: android.content.Context) {
     // ---------- 标签管理：有则复用，无则新建 ----------
 
     /**
-     * 读某个标签当前的成员名单（通讯录 → 标签 → 点标签 → 成员列表）。
-     * 只与「异常好友名单」取交集，避免把页面杂物当成人名。
+     * 一次访问「通讯录 → 标签」完成三件事：
+     *   1. 检查 @被删除 / @被拉黑 是否存在，缺的当场新建；
+     *   2. 读出两个标签现有的成员（只取异常好友名单里的名字）；
+     *   3. 回通讯录。
+     *
+     * ★ 2026-12-01：原来每个标签都要单独进出标签页（共 4 次），太啰嗦，合并成 1 次。
      */
-    private fun loadTaggedNames(tagName: String): Set<String> {
+    private fun prepareTags(): Set<String> {
         val abnormalNames = Store.all()
             .filter { it.status.isAbnormal }
             .map { it.name }
             .toSet()
-        if (!flow.gotoContactList()) return emptySet()
+        val found = mutableSetOf<String>()
+        if (!flow.gotoContactList()) {
+            Logx.w("打标签：进不了通讯录")
+            return found
+        }
         val entry = ops.findByText("标签", exact = true)
         if (entry == null) {
-            Logx.w("读标签成员：找不到通讯录「标签」入口")
-            return emptySet()
+            Logx.w("打标签：找不到通讯录「标签」入口")
+            return found
         }
         ops.gestureClick(entry)
         flow.sleep(1200)
         if (!flow.waitUntil(2500) { flow.allText().contains("通讯录标签") }) {
-            Logx.w("读标签成员：打不开标签管理页")
+            Logx.w("打标签：打不开标签管理页")
             backToContacts()
-            return emptySet()
+            return found
         }
-        val tagNode = ops.findByText(tagName, exact = true)
-        if (tagNode == null) {
-            Logx.w("读标签成员：找不到标签 $tagName")
-            backToContacts()
-            return emptySet()
+
+        for (tag in listOf(TAG_DELETED, TAG_BLOCKED)) {
+            var node = ops.findByText(tag, exact = true)
+            if (node == null) {
+                Logx.i("标签 $tag 不存在，自动新建")
+                val newBtn = ops.findByText("新建", exact = true)
+                if (newBtn == null) {
+                    Logx.w("打标签：找不到「新建」")
+                    continue
+                }
+                ops.gestureClick(newBtn)
+                flow.sleep(900)
+                val edit = ops.currentNodes().firstOrNull {
+                    it.className?.toString() == "android.widget.EditText" &&
+                        runCatching { ops.isOnScreen(it) }.getOrDefault(false)
+                }
+                if (edit == null) {
+                    Logx.w("打标签：新建标签输入框没出现")
+                    continue
+                }
+                ops.inputText(edit, tag)
+                flow.sleep(300)
+                val ok = ops.findByText("确定", exact = true)
+                if (ok == null) {
+                    Logx.w("打标签：新建标签没有「确定」")
+                    continue
+                }
+                ops.gestureClick(ok)
+                flow.sleep(1000)
+                node = ops.findByText(tag, exact = true)
+                if (node == null) {
+                    Logx.w("打标签：标签 $tag 创建后仍找不到")
+                    continue
+                }
+                Logx.i("标签 $tag 已创建")
+            }
+
+            // 进标签看现有成员，已在里面的异常好友不再处理
+            ops.gestureClick(node)
+            flow.sleep(1200)
+            val names = mutableSetOf<String>()
+            for (n in ops.currentNodes()) {
+                val t = n.text?.toString()?.trim().orEmpty()
+                if (t in abnormalNames) names.add(t)
+            }
+            found += names
+            Logx.i("标签 $tag 现有成员：${names.joinToString("、").ifEmpty { "无" }}")
+            // 从成员列表回标签管理页
+            ops.back()
+            flow.sleep(700)
+            if (!flow.waitUntil(2000) { flow.allText().contains("通讯录标签") }) {
+                Logx.w("打标签：从成员列表回不到标签管理页")
+                backToContacts()
+                return found
+            }
         }
-        ops.gestureClick(tagNode)
-        flow.sleep(1200)
-        val found = mutableSetOf<String>()
-        for (n in ops.currentNodes()) {
-            val t = n.text?.toString()?.trim().orEmpty()
-            if (t in abnormalNames) found.add(t)
-        }
+
         backToContacts()
-        Logx.i("标签 $tagName 现有成员：${found.joinToString("、").ifEmpty { "无" }}")
         return found
     }
 
@@ -450,61 +496,6 @@ class Tagger(private val ctx: android.content.Context) {
         }
     }
 
-    private fun ensureTag(name: String) {
-        if (!flow.gotoContactList()) {
-            Logx.w("打标签：进不了通讯录")
-            return
-        }
-        val entry = ops.findByText("标签", exact = true)
-        if (entry == null) {
-            Logx.w("打标签：找不到通讯录「标签」入口")
-            return
-        }
-        ops.gestureClick(entry)
-        flow.sleep(1200)
-        if (!flow.waitUntil(2500) { flow.allText().contains("通讯录标签") }) {
-            Logx.w("打标签：打不开标签管理页")
-            return
-        }
-        if (ops.findByText(name, exact = true) == null) {
-            Logx.i("标签 $name 不存在，自动新建")
-            val newBtn = ops.findByText("新建", exact = true)
-            if (newBtn == null) {
-                Logx.w("打标签：找不到「新建」")
-                return
-            }
-            ops.gestureClick(newBtn)
-            flow.sleep(900)
-            val edit = ops.currentNodes().firstOrNull {
-                it.className?.toString() == "android.widget.EditText" &&
-                    runCatching { ops.isOnScreen(it) }.getOrDefault(false)
-            }
-            if (edit == null) {
-                Logx.w("打标签：新建标签输入框没出现")
-                return
-            }
-            ops.inputText(edit, name)
-            flow.sleep(300)
-            val ok = ops.findByText("确定", exact = true)
-            if (ok == null) {
-                Logx.w("打标签：新建标签没有「确定」")
-                return
-            }
-            ops.gestureClick(ok)
-            flow.sleep(1000)
-            if (ops.findByText(name, exact = true) == null) {
-                Logx.w("打标签：标签 $name 创建后仍找不到")
-                return
-            }
-            Logx.i("标签 $name 已创建")
-        }
-        // 回到通讯录
-        repeat(3) {
-            if (flow.isContactList(flow.allText())) return
-            ops.back()
-            flow.sleep(350)
-        }
-    }
 
     private companion object {
         const val TAG_DELETED = "@被删除"
