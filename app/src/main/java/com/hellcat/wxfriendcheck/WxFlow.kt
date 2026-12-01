@@ -17,6 +17,10 @@ import android.view.accessibility.AccessibilityNodeInfo
  */
 class WxFlow(private val svc: CheckService) {
 
+    /** 通讯录兜底识别只警告一次，避免刷屏。 */
+    @Volatile
+    private var fallbackWarned = false
+
     private val ops: NodeOps
         get() = svc.ops ?: throw IllegalStateException("无障碍服务未就绪")
 
@@ -160,10 +164,6 @@ class WxFlow(private val svc: CheckService) {
     /** 转账页：「转账给 XXX」。 */
     fun isRemittance(t: String): Boolean = t.contains("转账给")
 
-    /** 支付密码页 —— 一定要避免，看到就退。 */
-    fun isPayPassword(t: String): Boolean =
-        t.contains(WxTexts.PWD_HINT) || t.contains("支付密码")
-
     // ---------- 导航 ----------
 
     fun backToMainTab(maxTries: Int = 6): Boolean {
@@ -257,14 +257,6 @@ class WxFlow(private val svc: CheckService) {
             waitUntil(2000) { isContactList(allText()) }
         }
         return isContactList(allText())
-    }
-
-    /** 找可滚动的列表容器。 */
-    fun findScrollable(): AccessibilityNodeInfo? {
-        for (n in ops.currentNodes()) {
-            if (n.isScrollable) return n
-        }
-        return null
     }
 
     /** 沿父链找到一个可点击的祖先。 */
@@ -375,8 +367,13 @@ class WxFlow(private val svc: CheckService) {
             // ★ 2026-12-01：同名好友不去重，保留屏幕上每一个出现（顺序交给 Scanner 编号）
             out.add(t)
         }
-        // 兜底：万一微信改版导致 kbq 失效，退回「父节点可点击 + 非字母索引」
+        // 兜底：万一微信改版导致 kbq 失效，退回「父节点可点击 + 非字母索引」。
+        // 这条路的识别条件更松，可能把分组标题等误当好友，必须显式告警。
         if (out.isEmpty()) {
+            if (!fallbackWarned) {
+                fallbackWarned = true
+                Logx.w("通讯录联系人控件识别失效，已启用兜底识别，结果可能不准")
+            }
             for (n in ops.currentNodes()) {
                 if (!runCatching { ops.isOnScreen(n) }.getOrDefault(false)) continue
                 val rid = n.viewIdResourceName.orEmpty()
@@ -765,14 +762,16 @@ class WxFlow(private val svc: CheckService) {
 
         if (!ensureWechat()) return FriendStatus.FAILED
 
-        // ★ 每次开始一个新好友前，先确认没停在支付区
-        if (PayGuard.isDanger(allRawText())) {
+        // ★ 每次开始一个新好友前，先确认没停在支付区。
+        //   这里只看可见文字：聊天记录里的「支付密码」字样在离屏页面里也会被全树扫描命中，
+        //   用 allRawText 会误停整轮。真正进入转账/支付页后的闸门仍用全树。
+        if (PayGuard.isDanger(allText())) {
             Logx.wSafe(
                 "⚠ 开始检测 $name 前已在支付区，先撤离",
                 "⚠ 开始检测 ${Logx.maskName(name)} 前已在支付区，先撤离"
             )
             escapePaymentArea()
-            if (PayGuard.isDanger(allRawText())) {
+            if (PayGuard.isDanger(allText())) {
                 Logx.e("无法脱离支付区，暂停检测，请人工检查手机")
                 Running.paused = true
                 Running.lastStatusText = "已暂停：检测到支付界面，请人工检查"

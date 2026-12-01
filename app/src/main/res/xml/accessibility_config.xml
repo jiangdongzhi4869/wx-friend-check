@@ -18,4 +18,5 @@
     android:canPerformGestures="true"
     android:canRetrieveWindowContent="true"
     android:description="@string/accessibility_desc"
-    android:notificationTimeout="50" />
+    android:notificationTimeout="50"
+    android:settingsActivity="com.hellcat.wxfriendcheck.MainActivity" />

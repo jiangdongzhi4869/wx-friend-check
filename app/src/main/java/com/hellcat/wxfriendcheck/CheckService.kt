@@ -52,6 +52,16 @@ class CheckService : AccessibilityService() {
         return super.onUnbind(intent)
     }
 
+    override fun onDestroy() {
+        if (instance === this) {
+            instance = null
+            ops = null
+            Running.setService(null)
+        }
+        Logx.w("无障碍服务已销毁")
+        super.onDestroy()
+    }
+
     // ---------- 供引擎调用的能力 ----------
 
     fun windowsSafe(): List<android.view.accessibility.AccessibilityWindowInfo> =

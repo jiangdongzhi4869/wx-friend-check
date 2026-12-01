@@ -1,9 +1,8 @@
 package com.hellcat.wxfriendcheck
 
 import android.util.Log
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 
 /**
  * 极简日志。既写 logcat 也留在内存里给界面展示。
@@ -17,8 +16,10 @@ object Logx {
     @Volatile
     var listener: ((String) -> Unit)? = null
 
-    private fun ts(): String =
-        SimpleDateFormat("HH:mm:ss", Locale.CHINA).format(Date())
+    // DateTimeFormatter 线程安全，可复用；SimpleDateFormat 每次 new 既慢又易错
+    private val timeFmt = DateTimeFormatter.ofPattern("HH:mm:ss")
+
+    private fun ts(): String = LocalTime.now().format(timeFmt)
 
     private fun push(level: String, uiMsg: String, logMsg: String = uiMsg) {
         val line = "[${ts()}] $level $uiMsg"
@@ -55,6 +56,4 @@ object Logx {
         if (s.isBlank()) "(空)" else "${s.take(2)}***(${s.length}位)"
 
     fun dump(): String = synchronized(lines) { lines.joinToString("\n") }
-
-    fun clear() = synchronized(lines) { lines.clear() }
 }

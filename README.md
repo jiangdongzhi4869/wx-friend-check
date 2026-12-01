@@ -93,6 +93,7 @@ gradle assembleDebug
 ```
 
 Windows 下可直接运行项目根目录的 `build.bat`（自动设置 JDK/SDK 并把 APK 拷贝到桌面）。
+仓库已附带 Gradle Wrapper，其他平台可先用 `./gradlew assembleDebug`（首次会自行下载 Gradle 9.9.3）。
 
 产物：`app/build/outputs/apk/debug/app-debug.apk`
 

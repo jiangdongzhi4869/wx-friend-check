@@ -119,6 +119,8 @@ class MainActivity : AppCompatActivity() {
 
         btnTag.setOnClickListener { startTagging() }
 
+        findViewById<Button>(R.id.btnClear).setOnClickListener { confirmClear() }
+
         findViewById<LinearLayout>(R.id.advancedHeader).setOnClickListener {
             val open = advancedPanel.visibility == View.VISIBLE
             advancedPanel.visibility = if (open) View.GONE else View.VISIBLE
@@ -132,7 +134,10 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshUi()
-        tvLog.text = Logx.dump()
+        // 界面日志只保留最近 300 行，避免 TextView 越跑越大
+        logLines.clear()
+        Logx.dump().lines().takeLast(300).forEach { logLines.addLast(it) }
+        tvLog.text = logLines.joinToString("\n")
         scrollLogToBottom()
         // tvLog 可选中会抢焦点，把外层页面拉下去；布局完成后再钉回顶部
         val root = findViewById<androidx.core.widget.NestedScrollView>(R.id.rootScroll)
@@ -168,10 +173,19 @@ class MainActivity : AppCompatActivity() {
         btnTag.isEnabled = idle
     }
 
+    private val logLines = ArrayDeque<String>()
+
     private fun appendLog(line: String) {
-        tvLog.append(line)
-        tvLog.append("\n")
+        logLines.addLast(line)
+        while (logLines.size > 300) logLines.removeFirst()
+        tvLog.text = logLines.joinToString("\n")
         scrollLogToBottom()
+    }
+
+    override fun onDestroy() {
+        Running.listener = null
+        Logx.listener = null
+        super.onDestroy()
     }
 
     /** 日志自动滚到最新一行（仍可手动往上翻）。 */
@@ -194,6 +208,10 @@ class MainActivity : AppCompatActivity() {
 
         if (delay < 300) {
             Toast.makeText(this, "间隔太短容易点错人，请设 300 以上", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (delay > 60_000) {
+            Toast.makeText(this, "间隔太大，最多 60000ms", Toast.LENGTH_LONG).show()
             return
         }
         if (Running.busy) {
@@ -246,6 +264,28 @@ class MainActivity : AppCompatActivity() {
                     showAbnormal(Store.exportAbnormal(this))
                 }
             }
+            .show()
+    }
+
+    private fun confirmClear() {
+        if (Running.running || Running.busy) {
+            Toast.makeText(this, "任务运行中，先停止再清空", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (Store.total() == 0) {
+            Toast.makeText(this, "没有结果可清空", Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("清空全部结果")
+            .setMessage("将删除本机保存的全部 ${Store.total()} 条检测结果，且不可恢复。确定吗？")
+            .setPositiveButton("清空") { _, _ ->
+                Store.clear()
+                Store.save(this)
+                refreshUi()
+                Toast.makeText(this, "已清空", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("取消", null)
             .show()
     }
 

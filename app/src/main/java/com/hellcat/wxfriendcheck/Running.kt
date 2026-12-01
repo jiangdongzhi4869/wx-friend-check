@@ -17,7 +17,6 @@ object Running {
 
     @Volatile var currentTarget = ""
     @Volatile var progressDone = 0
-    @Volatile var progressTotal = 0
     @Volatile var lastStatusText = ""
 
     /** 只检查前 N 个好友，0 表示不限。用于试跑。 */
@@ -48,7 +47,6 @@ object Running {
         // 避免"点停止→立刻点开始"时旧线程读到 false 又继续跑。
         currentTarget = ""
         progressDone = 0
-        progressTotal = 0
         lastStatusText = ""
     }
 }

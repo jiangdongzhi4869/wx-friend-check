@@ -21,17 +21,6 @@ enum class FriendStatus(val label: String) {
     val isAbnormal: Boolean get() = this == DELETED || this == BLOCKED
 }
 
-/** 微信页面特征。用类名 + 可见文案的组合判断当前在哪一页。 */
-object WxPage {
-    const val LAUNCHER = "com.tencent.mm.ui.LauncherUI"          // 微信首页
-    const val CONTACT_INFO = "com.tencent.mm.plugin.profile.ui.ContactInfoUI" // 好友资料页
-    const val CHATTING = "com.tencent.mm.ui.chatting.ChattingUI" // 聊天页
-    const val REMITTANCE = "com.tencent.mm.plugin.remittance.ui.RemittanceUI" // 转账页
-    const val DIALOG = "com.tencent.mm.ui.widget.dialog"        // 微信弹窗基类
-    const val PAY_PWD = "com.tencent.mm.plugin.wallet.pay.ui.WalletPayUI" // 支付密码页
-    const val CONTACT_LIST = "com.tencent.mm.ui.contact.ContactListUI" // 通讯录列表
-}
-
 /**
  * 微信页面上的提示文案 → 状态。
  * 这些文案是微信客户端写死的，版本更新一般不会改。
@@ -42,7 +31,6 @@ object WxTexts {
     const val BLOCK_HINT = "请确认你和他（她）的好友关系是否正常"
     const val ABNORMAL_HINT = "对方微信号已被限制登录"
     const val ABNORMAL_HINT2 = "为保障你的资金安全，暂时无法完成交易"
-    const val PWD_HINT = "请输入支付密码"
     const val UNVERIFIED_HINT = "实名认证"
 
     const val CONTACTS_TAB = "通讯录"
@@ -50,7 +38,6 @@ object WxTexts {
     const val MORE_BTN_DESC = "更多功能按钮"
     const val TRANSFER = "转账"
     const val I_KNOW = "我知道了"
-    const val CANCEL = "取消"
 
     /** 「转账给 张三(*三)」里的真名标记 */
     const val REALNAME_MARK = "(*"
@@ -159,19 +146,6 @@ class NodeOps(private val service: CheckService) {
         return out
     }
 
-    /** 深度遍历所有窗口，返回所有节点。 */
-    fun allNodes(): List<android.view.accessibility.AccessibilityNodeInfo> {
-        val acc = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
-        for (r in roots()) {
-            try {
-                r.findAccessibilityNodeInfosByViewId("android:id/content")?.forEach { acc.add(it) }
-                acc.addAll(r.findAccessibilityNodeInfosByText(".*"))
-            } catch (_: Throwable) {
-            }
-        }
-        return acc
-    }
-
     /** 遍历全部后代节点（自己实现 BFS，避免 findAccessibilityNodeInfosByText 的正则开销）。 */
     fun descendants(root: android.view.accessibility.AccessibilityNodeInfo): List<android.view.accessibility.AccessibilityNodeInfo> {
         val acc = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
@@ -244,14 +218,6 @@ class NodeOps(private val service: CheckService) {
                 val rid = n.viewIdResourceName.orEmpty()
                 if (rid.endsWith("/$id")) return n
             }
-        }
-        return null
-    }
-
-    fun findByClass(cls: String): android.view.accessibility.AccessibilityNodeInfo? {
-        for (n in currentNodes()) {
-            if (!isOnScreen(n)) continue
-            if (n.className?.toString() == cls) return n
         }
         return null
     }
@@ -370,12 +336,6 @@ class NodeOps(private val service: CheckService) {
         } catch (_: Throwable) {
             false
         }
-    }
-
-    /** 从上往下慢滑（列表回到顶部）。 */
-    fun swipeDown(): Boolean {
-        val dm = service.resources.displayMetrics
-        return swipe(dm.heightPixels * 0.47f, dm.heightPixels * 0.72f)
     }
 
     /** 从下往上慢滑一屏（通讯录翻页）。 */

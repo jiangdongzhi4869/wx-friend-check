@@ -140,10 +140,14 @@ object Store {
     private fun stamp(): String =
         SimpleDateFormat("yyyyMMdd_HHmmss", Locale.CHINA).format(Date())
 
+    /** 导出统一放 filesDir/exports，FileProvider 只开放这个子目录。 */
+    private fun exportDir(ctx: Context): File =
+        File(ctx.filesDir, "exports").apply { mkdirs() }
+
     /** 导出到 app 私有 files 目录，返回文件。 */
     @Synchronized
     fun exportCsv(ctx: Context): File {
-        val f = File(ctx.filesDir, "微信单向好友检测_${stamp()}.csv")
+        val f = File(exportDir(ctx), "微信单向好友检测_${stamp()}.csv")
         val sb = StringBuilder()
         // 带 BOM，Excel 打开中文不乱码
         sb.append('﻿')
@@ -169,7 +173,7 @@ object Store {
     /** 只导出异常好友，方便直接去微信删。 */
     @Synchronized
     fun exportAbnormal(ctx: Context): File {
-        val f = File(ctx.filesDir, "异常好友名单_${stamp()}.txt")
+        val f = File(exportDir(ctx), "异常好友名单_${stamp()}.txt")
         val list = map.values.filter { it.status.isAbnormal }
         val sb = StringBuilder()
         sb.append("检测到 ${list.size} 位单向好友（已删你或拉黑你）\n")

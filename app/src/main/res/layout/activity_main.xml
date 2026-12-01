@@ -444,6 +444,16 @@
                     android:textIsSelectable="true"
                     android:textSize="10sp" />
             </androidx.core.widget.NestedScrollView>
+
+            <Button
+                android:id="@+id/btnClear"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="10dp"
+                android:backgroundTint="#E8EAEE"
+                android:text="清空全部结果"
+                android:textColor="#D93025"
+                android:textSize="13sp" />
         </LinearLayout>
 
     </LinearLayout>
