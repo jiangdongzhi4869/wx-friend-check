@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 应用图标背景色：紫罗兰，和微信的绿色完全区分开 -->
+    <color name="ic_launcher_background">#5B4CDB</color>
+</resources>
