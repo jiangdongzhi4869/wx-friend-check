@@ -145,16 +145,17 @@ class Tagger(private val ctx: android.content.Context) {
             val avatar = ops.findByDesc("${rec.name}头像", contains = true)
             if (avatar != null) {
                 ops.gestureClick(avatar)
-                flow.sleep(1200)
+                flow.waitUntil(2500) { flow.allText().contains(rec.wxid) }
             }
         }
 
         // ★ 2026-12-01 实机补齐：空会话（没有聊天记录）里根本看不到头像，
         //   上面的头像路径会卡在聊天页。改走「···」→ 聊天信息 → 头像格。
         if (!flow.allText().contains(rec.wxid)) {
-            openChatInfo()
-            flow.sleep(1200)
+            openChatInfo(rec.name)
         }
+        // 头像点完可能还在转场，等微信号出现（最多 4 秒）
+        flow.waitUntil(4000) { flow.allText().contains(rec.wxid) }
 
         val t = flow.allText()
         if (!t.contains(rec.wxid)) {
@@ -180,7 +181,7 @@ class Tagger(private val ctx: android.content.Context) {
      *   聊天信息页头部区域最左侧的可点击格 = 对方头像。
      *   坐标都由节点 bounds 实时算出，不是写死的像素。
      */
-    private fun openChatInfo(): Boolean {
+    private fun openChatInfo(name: String): Boolean {
         val dm = svc.resources.displayMetrics
 
         var more: AccessibilityNodeInfo? = null
@@ -223,8 +224,30 @@ class Tagger(private val ctx: android.content.Context) {
             }
         }
         val target = avatar ?: return false
+        val ar = android.graphics.Rect()
+        runCatching { target.getBoundsInScreen(ar) }
+        Logx.i("打标签：聊天信息页头像 bounds=$ar")
         ops.gestureClick(target)
-        flow.sleep(800)
+        flow.sleep(1200)
+
+        // 没跳转就重试一次（转场刚结束、手势可能被吞）
+        if (flow.allText().contains("聊天信息")) {
+            Logx.w("打标签：头像第一次点击未跳转，重试")
+            ops.gestureClick(target)
+            flow.sleep(1200)
+        }
+        // 还不行就点名字标签（同一个头像格内的文字也能进资料页）
+        if (flow.allText().contains("聊天信息")) {
+            val label = ops.currentNodes().firstOrNull {
+                it.text?.toString() == name &&
+                    runCatching { ops.isOnScreen(it) }.getOrDefault(false)
+            }
+            if (label != null) {
+                Logx.w("打标签：改点头像下方的名字")
+                ops.gestureClick(label)
+                flow.sleep(1200)
+            }
+        }
         return true
     }
 
