@@ -31,6 +31,13 @@ class Scanner(private val ctx: Context) {
             Logx.e("无障碍服务未连接，无法开始")
             return
         }
+        if (Running.running || Running.busy) {
+            Logx.w("已有任务在跑，忽略")
+            return
+        }
+        // ★ 启动线程之前就置位，UI 不会出现“点了开始但按钮还能再点”的窗口
+        Running.running = true
+        Running.stopRequested = false
         val f = WxFlow(svc)
         flow = f
 
@@ -49,8 +56,6 @@ class Scanner(private val ctx: Context) {
     }
 
     private fun runScan(f: WxFlow) {
-        Running.running = true
-        Running.stopRequested = false
         Running.paused = false
         lastBeat.set(System.currentTimeMillis())
 
@@ -105,6 +110,7 @@ class Scanner(private val ctx: Context) {
         var endSeen = false     // 是否已看到底部「XX个朋友」标记
         var endScrolls = 0      // 看到标记之后又滑了几次
         var sessionCount = 0    // 本次会话新检测的数量（试跑条数按它算，续跑不受影响）
+        var lastSaveAt = 0L     // 落盘节流：最多每 15 秒写一次全量
 
         while (!Running.stopRequested) {
             round++
@@ -118,7 +124,10 @@ class Scanner(private val ctx: Context) {
             val names = f.visibleContacts().filter { it !in done }
             lastBeat.set(System.currentTimeMillis())
             // 诊断：连标题一起打印，确认采集时确实在通讯录页
-            Logx.i("第 $round 轮：标题=${f.topTitle()} 本屏待测 ${names.size} 位：${names.take(10).joinToString(" | ") { Logx.maskName(it) }}")
+            Logx.iSafe(
+                "第 $round 轮：标题=${f.topTitle()} 本屏待测 ${names.size} 位：${names.take(10).joinToString(" | ")}",
+                "第 $round 轮：标题=${f.topTitle()} 本屏待测 ${names.size} 位：${names.take(10).joinToString(" | ") { Logx.maskName(it) }}"
+            )
 
             // ★ 2026-12-01：底部「XX个朋友」是列表末尾的可靠标志，看到后最多再滑两次就收工
             if (!endSeen && f.friendCountVisible()) {
@@ -183,11 +192,19 @@ class Scanner(private val ctx: Context) {
                         checkedAt = System.currentTimeMillis(),
                     )
                 )
-                Store.save(ctx)
+                // ★ 落盘节流：每 15 秒存一次即可，停止时 finally 还有一次兜底保存。
+                //   原来每条都全量序列化 + 写盘，好友多时是 O(N²) 的开销。
+                if (System.currentTimeMillis() - lastSaveAt > 15_000L) {
+                    Store.save(ctx)
+                    lastSaveAt = System.currentTimeMillis()
+                }
                 Running.progressDone = done.size
                 Running.lastStatusText = "$name → ${st.label}"
                 Running.notifyUi()
-                Logx.i("结果：${Logx.maskName(name)} = ${st.label}")
+                Logx.iSafe(
+                    "结果：$name = ${st.label}",
+                    "结果：${Logx.maskName(name)} = ${st.label}"
+                )
                 lastBeat.set(System.currentTimeMillis())
 
                 f.sleepInterruptible(Running.stepDelayMs)

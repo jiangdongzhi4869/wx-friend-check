@@ -87,6 +87,22 @@
                 android:textSize="14sp" />
 
             <TextView
+                android:id="@+id/chipNormal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:paddingStart="16dp"
+                android:paddingTop="9dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="9dp"
+                android:text="正常 0"
+                android:textColor="#555555"
+                android:textSize="14sp" />
+
+            <TextView
                 android:id="@+id/chipBlocked"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -99,6 +115,22 @@
                 android:paddingEnd="16dp"
                 android:paddingBottom="9dp"
                 android:text="已拉黑 0"
+                android:textColor="#555555"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/chipAbnormal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:paddingStart="16dp"
+                android:paddingTop="9dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="9dp"
+                android:text="账号异常 0"
                 android:textColor="#555555"
                 android:textSize="14sp" />
 
@@ -147,38 +179,6 @@
                 android:paddingEnd="16dp"
                 android:paddingBottom="9dp"
                 android:text="失败 0"
-                android:textColor="#555555"
-                android:textSize="14sp" />
-
-            <TextView
-                android:id="@+id/chipNormal"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_chip"
-                android:clickable="true"
-                android:focusable="true"
-                android:paddingStart="16dp"
-                android:paddingTop="9dp"
-                android:paddingEnd="16dp"
-                android:paddingBottom="9dp"
-                android:text="正常 0"
-                android:textColor="#555555"
-                android:textSize="14sp" />
-
-            <TextView
-                android:id="@+id/chipAbnormal"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_chip"
-                android:clickable="true"
-                android:focusable="true"
-                android:paddingStart="16dp"
-                android:paddingTop="9dp"
-                android:paddingEnd="16dp"
-                android:paddingBottom="9dp"
-                android:text="账号异常 0"
                 android:textColor="#555555"
                 android:textSize="14sp" />
         </LinearLayout>

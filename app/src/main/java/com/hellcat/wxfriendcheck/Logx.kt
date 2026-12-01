@@ -20,8 +20,8 @@ object Logx {
     private fun ts(): String =
         SimpleDateFormat("HH:mm:ss", Locale.CHINA).format(Date())
 
-    private fun push(level: String, msg: String) {
-        val line = "[${ts()}] $level $msg"
+    private fun push(level: String, uiMsg: String, logMsg: String = uiMsg) {
+        val line = "[${ts()}] $level $uiMsg"
         synchronized(lines) {
             lines.addLast(line)
             while (lines.size > MAX) lines.removeFirst()
@@ -31,7 +31,7 @@ object Logx {
                 "E" -> Log.ERROR
                 "W" -> Log.WARN
                 else -> Log.INFO
-            }, TAG, msg
+            }, TAG, logMsg
         )
         listener?.invoke(line)
     }
@@ -41,6 +41,10 @@ object Logx {
     fun e(msg: String, t: Throwable? = null) {
         push("E", if (t == null) msg else "$msg: ${t.javaClass.simpleName}: ${t.message}")
     }
+
+    /** 界面日志显示原文，Logcat 只写脱敏文本。 */
+    fun iSafe(raw: String, masked: String) = push("I", raw, masked)
+    fun wSafe(raw: String, masked: String) = push("W", raw, masked)
 
     /** 昵称脱敏：首字 + ***，日志/Logcat 里不出现完整好友名。 */
     fun maskName(s: String): String =

@@ -44,7 +44,8 @@ object Running {
     fun reset() {
         running = false
         paused = false
-        stopRequested = false
+        // 不在这里清 stopRequested：清理由 Scanner.start() 负责，
+        // 避免"点停止→立刻点开始"时旧线程读到 false 又继续跑。
         currentTarget = ""
         progressDone = 0
         progressTotal = 0

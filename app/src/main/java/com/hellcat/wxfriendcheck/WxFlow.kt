@@ -152,9 +152,10 @@ class WxFlow(private val svc: CheckService) {
     /** 好友资料页：有「发消息」按钮。 */
     fun isProfile(t: String): Boolean = t.contains(WxTexts.SEND_MESSAGE)
 
-    /** 聊天页：输入栏特征必须成对出现，避免会话列表里出现「发送」误判。 */
+    /** 聊天页：优先用聊天页独有的「更多功能按钮」描述，输入栏文案作辅助。 */
     fun isChatting(t: String): Boolean =
-        t.contains("按住") && (t.contains("说话") || t.contains("转文字"))
+        t.contains(WxTexts.MORE_BTN_DESC) ||
+            (t.contains("按住") && (t.contains("说话") || t.contains("转文字")))
 
     /** 转账页：「转账给 XXX」。 */
     fun isRemittance(t: String): Boolean = t.contains("转账给")
@@ -415,17 +416,23 @@ class WxFlow(private val svc: CheckService) {
             node = ops.findByText(name, exact = true)
         }
         if (node == null) {
-            Logx.w("通讯录里找不到精确匹配的 ${Logx.maskName(name)}（可能是同名或列表变动）")
+            Logx.wSafe(
+                "通讯录里找不到精确匹配的 $name（可能是同名或列表变动）",
+                "通讯录里找不到精确匹配的 ${Logx.maskName(name)}（可能是同名或列表变动）"
+            )
             return false
         }
         // ★ 好友名的 TextView(kbq) 本身不可点击，可点的是外层容器。
         //   直接 performAction 会失败，改用「手势点名字所在坐标」最稳。
         val dbg = android.graphics.Rect()
         node.getBoundsInScreen(dbg)
-        Logx.i("点击 ${Logx.maskName(name)}：bounds=$dbg nodeClick=${node.isClickable} 标题=${topTitle()}")
+        Logx.iSafe(
+            "点击 $name：bounds=$dbg nodeClick=${node.isClickable} 标题=${topTitle()}",
+            "点击 ${Logx.maskName(name)}：bounds=$dbg nodeClick=${node.isClickable} 标题=${topTitle()}"
+        )
         val clicked = rollUpAndClick(node)
         if (!clicked) {
-            Logx.w("点不开 ${Logx.maskName(name)}")
+            Logx.wSafe("点不开 $name", "点不开 ${Logx.maskName(name)}")
             return false
         }
         // ★ 提速：不再固定等 750ms，页面一出来就走（最多等 2 秒）
@@ -440,7 +447,10 @@ class WxFlow(private val svc: CheckService) {
         // ★ 2026-11-30：点好友后可能停在意外页面（实测进过朋友圈个人页）。
         //   只要不是「资料页 / 聊天页」，立刻退回通讯录，避免后面连续失败。
         if (!isProfile(t)) {
-            Logx.w("点 ${Logx.maskName(name)} 后停在意外页面，退回通讯录")
+            Logx.wSafe(
+                "点 $name 后停在意外页面，退回通讯录",
+                "点 ${Logx.maskName(name)} 后停在意外页面，退回通讯录"
+            )
             returnToContactList()
             return false
         }
@@ -587,13 +597,16 @@ class WxFlow(private val svc: CheckService) {
         }
         if (!ops.inputText(input, "0.01")) {
             Logx.w("金额输入失败（ACTION_SET_TEXT 被拒）")
+            escapePaymentArea()
             return FriendStatus.UNKNOWN
         }
         sleep(400)
-        // 校验金额确实写进去了。读不到文本的机型不强判，避免误杀正常流程。
-        val shown = ops.findByIds(NodeIds.REMITTANCE_INPUT)?.text?.toString().orEmpty()
-        if (shown.isNotBlank() && !shown.replace(" ", "").contains("0.01")) {
+        // 校验刚写入的那个节点本身，别换一条查找路径读（可能读到别的控件）
+        val shown = input.text?.toString().orEmpty()
+        val norm = shown.replace(Regex("\\s+"), "")
+        if (norm.isNotBlank() && !norm.contains("0.01")) {
             Logx.w("金额未写入（当前长度 ${shown.length}），跳过本好友")
+            escapePaymentArea()
             return FriendStatus.UNKNOWN
         }
         sleep(200)
@@ -638,10 +651,25 @@ class WxFlow(private val svc: CheckService) {
                 dismissDialog()
                 return FriendStatus.BLOCKED
             }
-            if (now.contains(WxTexts.ABNORMAL_HINT) || now.contains(WxTexts.ABNORMAL_HINT2)) {
+            // 特指「对方账号被限制」→ 确定是对方异常
+            if (now.contains(WxTexts.ABNORMAL_HINT)) {
                 Logx.i("对方账号被限制 → 账号异常")
                 dismissDialog()
                 return FriendStatus.ACCOUNT_ABNORMAL
+            }
+            // 泛指「交易被拦」→ 原因未知，可能是自己未实名/被风控，不能记到对方头上
+            if (now.contains(WxTexts.ABNORMAL_HINT2)) {
+                if (now.contains(WxTexts.UNVERIFIED_HINT) || now.contains("请先完成")) {
+                    Logx.e("当前账号未实名，无法完成转账校验")
+                    dismissDialog()
+                    Running.paused = true
+                    Running.lastStatusText = "已暂停：当前账号未实名"
+                    Running.notifyUi()
+                    return FriendStatus.UNVERIFIED
+                }
+                Logx.w("交易被拦但原因未知 → 无法判定")
+                dismissDialog()
+                return FriendStatus.UNKNOWN
             }
             sleep(150)
         }
@@ -736,7 +764,7 @@ class WxFlow(private val svc: CheckService) {
         }
 
         if (overtime()) {
-            Logx.w("$name 处理超过 90 秒，放弃")
+            Logx.wSafe("$name 处理超过 90 秒，放弃", "${Logx.maskName(name)} 处理超过 90 秒，放弃")
             returnToContactList()
             return FriendStatus.FAILED
         }
@@ -744,24 +772,27 @@ class WxFlow(private val svc: CheckService) {
         if (!openTransferPage()) {
             if (lastNoTransferInPanel) {
                 // 功能面板没有「转账」：本人账号或系统会话，不是检测失败
-                Logx.i("$name 没有转账入口（本人/系统账号），跳过")
+                Logx.iSafe(
+                    "$name 没有转账入口（本人/系统账号），跳过",
+                    "${Logx.maskName(name)} 没有转账入口（本人/系统账号），跳过"
+                )
                 returnToContactList()
                 return FriendStatus.SKIPPED
             }
-            Logx.w("$name 进不了转账页")
+            Logx.wSafe("$name 进不了转账页", "${Logx.maskName(name)} 进不了转账页")
             return FriendStatus.FAILED
         }
 
         if (overtime()) {
-            Logx.w("$name 处理超过 90 秒，放弃")
+            Logx.wSafe("$name 处理超过 90 秒，放弃", "${Logx.maskName(name)} 处理超过 90 秒，放弃")
             returnToContactList()
             return FriendStatus.FAILED
         }
 
         val st = judgeOnTransferPage()
 
-        // 收尾：无论结果如何都退回通讯录
-        sleepInterruptible(Running.stepDelayMs)
+        // 收尾：无论结果如何都退回通讯录。
+        // ★ 间隔只由 Scanner 循环统一等一次，这里不再重复等（否则实际间隔翻倍）。
         returnToContactList()
 
         return st

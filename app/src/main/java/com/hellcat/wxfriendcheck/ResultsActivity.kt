@@ -130,7 +130,7 @@ class ResultsActivity : AppCompatActivity() {
     private fun badgeStyle(s: FriendStatus): Pair<Int, Int> = when (s) {
         FriendStatus.DELETED -> R.drawable.bg_badge_red to 0xFFD93025.toInt()
         FriendStatus.BLOCKED -> R.drawable.bg_badge_orange to 0xFFC77800.toInt()
-        FriendStatus.ACCOUNT_ABNORMAL -> R.drawable.bg_badge_orange to 0xFFC77800.toInt()
+        FriendStatus.ACCOUNT_ABNORMAL -> R.drawable.bg_badge_gray to 0xFF6B7280.toInt()
         FriendStatus.UNKNOWN -> R.drawable.bg_badge_orange to 0xFFC77800.toInt()
         FriendStatus.FAILED -> R.drawable.bg_badge_gray to 0xFF6B7280.toInt()
         FriendStatus.SKIPPED -> R.drawable.bg_badge_gray to 0xFF6B7280.toInt()

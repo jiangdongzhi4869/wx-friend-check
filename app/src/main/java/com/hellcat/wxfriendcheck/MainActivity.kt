@@ -67,7 +67,13 @@ class MainActivity : AppCompatActivity() {
         advancedPanel = findViewById(R.id.advancedPanel)
         tvArrow = findViewById(R.id.tvArrow)
 
-        Store.load(this)
+        if (!Store.load(this)) {
+            Toast.makeText(
+                this,
+                "上次结果文件损坏，已备份为 results.json.bad",
+                Toast.LENGTH_LONG
+            ).show()
+        }
 
         btnPerm.setOnClickListener { openAccessibilitySettings() }
 

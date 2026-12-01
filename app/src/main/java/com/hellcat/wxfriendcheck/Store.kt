@@ -89,35 +89,42 @@ object Store {
                 put("savedAt", System.currentTimeMillis())
                 put("records", arr)
             }
-            // ★ 先写临时文件再重命名：写到一半断电/被杀也不会留下半截 JSON
+            // ★ 先写临时文件，再用 REPLACE_EXISTING 原子覆盖：
+            //   失败时旧文件保持原样，绝不先删旧数据。
             val target = file(ctx)
             val tmp = File(target.parentFile, "${target.name}.tmp")
             tmp.writeText(root.toString())
-            if (!tmp.renameTo(target)) {
-                target.delete()
-                check(tmp.renameTo(target)) { "rename tmp -> results.json 失败" }
-            }
+            java.nio.file.Files.move(
+                tmp.toPath(),
+                target.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING
+            )
         }.onFailure { Logx.e("保存结果失败", it) }
     }
 
+    /** 载入结果；文件损坏时返回 false（坏文件已改名留底）。 */
     @Synchronized
-    fun load(ctx: Context) {
+    fun load(ctx: Context): Boolean {
         val f = file(ctx)
-        if (!f.exists()) return
-        runCatching {
+        if (!f.exists()) return true
+        return runCatching {
             val root = JSONObject(f.readText())
             startedAt = root.optLong("startedAt")
-            val arr = root.optJSONArray("records") ?: return
-            map.clear()
-            for (i in 0 until arr.length()) {
-                val rec = FriendRecord.fromJson(arr.getJSONObject(i))
-                if (rec.name.isNotBlank()) map[rec.name] = rec
+            val arr = root.optJSONArray("records")
+            if (arr != null) {
+                map.clear()
+                for (i in 0 until arr.length()) {
+                    val rec = FriendRecord.fromJson(arr.getJSONObject(i))
+                    if (rec.name.isNotBlank()) map[rec.name] = rec
+                }
             }
             Logx.i("已载入上次结果 ${map.size} 条")
-        }.onFailure {
+            true
+        }.getOrElse {
             Logx.e("载入结果失败", it)
             // 损坏的文件改名留底，别静默清空（用户可能还想抢救）
             runCatching { f.renameTo(File(f.parentFile, "results.json.bad")) }
+            false
         }
     }
 

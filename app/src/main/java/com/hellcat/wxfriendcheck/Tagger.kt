@@ -66,7 +66,10 @@ class Tagger(private val ctx: android.content.Context) {
                 if (!running) break
                 val query = if (rec.wxid.startsWith("wxid_")) rec.name else rec.wxid
                 val maskedQuery = if (query == rec.name) Logx.maskName(query) else Logx.maskId(query)
-                Logx.i("打标签 ${i + 1}/${todo.size}：${Logx.maskName(rec.name)}（搜索：$maskedQuery）")
+                Logx.iSafe(
+                    "打标签 ${i + 1}/${todo.size}：${rec.name}（搜索：$query）",
+                    "打标签 ${i + 1}/${todo.size}：${Logx.maskName(rec.name)}（搜索：$maskedQuery）"
+                )
                 if (tagOne(rec, query)) {
                     ok++
                     rec.tagged = true
@@ -136,7 +139,10 @@ class Tagger(private val ctx: android.content.Context) {
 
     private fun openProfile(rec: FriendRecord): Boolean {
         if (!tapContactResult(rec.name)) {
-            Logx.w("打标签：搜不到 ${Logx.maskName(rec.name)}（${Logx.maskId(rec.wxid)}）")
+            Logx.wSafe(
+                "打标签：搜不到 ${rec.name}（${rec.wxid}）",
+                "打标签：搜不到 ${Logx.maskName(rec.name)}（${Logx.maskId(rec.wxid)}）"
+            )
             return false
         }
         flow.sleep(1200)
