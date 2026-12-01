@@ -21,7 +21,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvPerm: TextView
     private lateinit var tvProgress: TextView
     private lateinit var tvLog: TextView
-    private lateinit var svLog: android.widget.ScrollView
+    private lateinit var svLog: androidx.core.widget.NestedScrollView
     private lateinit var btnPerm: Button
     private lateinit var btnStart: Button
     private lateinit var btnPause: Button
@@ -123,7 +123,7 @@ class MainActivity : AppCompatActivity() {
         tvLog.text = Logx.dump()
         scrollLogToBottom()
         // tvLog 可选中会抢焦点，把外层页面拉下去；布局完成后再钉回顶部
-        val root = findViewById<android.widget.ScrollView>(R.id.rootScroll)
+        val root = findViewById<androidx.core.widget.NestedScrollView>(R.id.rootScroll)
         root.postDelayed({ root.scrollTo(0, 0) }, 200)
     }
 
