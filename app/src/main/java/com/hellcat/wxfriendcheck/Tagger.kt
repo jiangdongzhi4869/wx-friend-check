@@ -36,6 +36,11 @@ class Tagger(private val ctx: android.content.Context) {
         var ok = 0
         var fail = 0
         try {
+            // 无障碍没连上就立即报错，别再空等几十秒
+            if (Running.service == null) {
+                Logx.e("打标签：无障碍服务未连接，请到设置里重新开启后再试")
+                return
+            }
             val all = Store.all().filter { it.status.isAbnormal }
             val targets = all.filter { it.wxid.isNotBlank() && !it.tagged }
             val skipped = all.size - targets.size
@@ -199,6 +204,8 @@ class Tagger(private val ctx: android.content.Context) {
         val moreBtn = more ?: return false
         ops.gestureClick(moreBtn)
         if (!flow.waitUntil(3000) { flow.allText().contains("聊天信息") }) return false
+        // 等页面转场动画结束再点头像，否则手势会被动画吞掉
+        flow.sleep(1000)
 
         var avatar: AccessibilityNodeInfo? = null
         var leftMost = Int.MAX_VALUE
@@ -217,6 +224,7 @@ class Tagger(private val ctx: android.content.Context) {
         }
         val target = avatar ?: return false
         ops.gestureClick(target)
+        flow.sleep(800)
         return true
     }
 
