@@ -68,6 +68,8 @@ class Tagger(private val ctx: android.content.Context) {
                     Store.save(ctx)
                 } else {
                     fail++
+                    // 失败也回主界面，避免停在聊天页/资料页让用户以为卡死
+                    backToMain()
                 }
                 flow.sleep(600)
             }
@@ -141,11 +143,68 @@ class Tagger(private val ctx: android.content.Context) {
                 flow.sleep(1200)
             }
         }
+
+        // ★ 2026-12-01 实机补齐：空会话（没有聊天记录）里根本看不到头像，
+        //   上面的头像路径会卡在聊天页。改走「···」→ 聊天信息 → 头像格。
+        if (!flow.allText().contains(rec.wxid)) {
+            openChatInfo()
+            flow.sleep(1200)
+        }
+
         val t = flow.allText()
         if (!t.contains(rec.wxid)) {
             Logx.w("打标签：没进到 ${rec.name} 的资料页，当前页：${t.take(60).replace("\n", " ")}")
             return false
         }
+        return true
+    }
+
+    /**
+     * 空会话兜底：点聊天页右上角「···」进「聊天信息」，再点头部最左侧头像格进资料页。
+     *
+     * ★ 2026-12-01 实测（微信 8.0.80）：聊天页顶部「···」是 ImageView，
+     *   描述不是「更多功能」，不能按描述找；聊天信息页的头像也没有「xx头像」描述。
+     *   所以按位置找：顶栏右半区最右侧的可点击节点 = 「···」；
+     *   聊天信息页头部区域最左侧的可点击格 = 对方头像。
+     *   坐标都由节点 bounds 实时算出，不是写死的像素。
+     */
+    private fun openChatInfo(): Boolean {
+        val dm = svc.resources.displayMetrics
+
+        var more: AccessibilityNodeInfo? = null
+        var rightMost = -1
+        for (n in ops.currentNodes()) {
+            if (!runCatching { ops.isOnScreen(n) }.getOrDefault(false)) continue
+            if (!n.isClickable) continue
+            val r = android.graphics.Rect()
+            n.getBoundsInScreen(r)
+            if (r.top >= dm.heightPixels * 0.12f) continue       // 只看顶栏
+            if (r.left < dm.widthPixels * 0.6f) continue         // 只看右半屏
+            if (r.right > rightMost) {
+                rightMost = r.right
+                more = n
+            }
+        }
+        val moreBtn = more ?: return false
+        ops.gestureClick(moreBtn)
+        if (!flow.waitUntil(3000) { flow.allText().contains("聊天信息") }) return false
+
+        var avatar: AccessibilityNodeInfo? = null
+        var leftMost = Int.MAX_VALUE
+        for (n in ops.currentNodes()) {
+            if (!runCatching { ops.isOnScreen(n) }.getOrDefault(false)) continue
+            if (!n.isClickable) continue
+            val r = android.graphics.Rect()
+            n.getBoundsInScreen(r)
+            if (r.top < dm.heightPixels * 0.12f) continue
+            if (r.bottom > dm.heightPixels * 0.30f) continue
+            if (r.left < leftMost) {
+                leftMost = r.left
+                avatar = n
+            }
+        }
+        val target = avatar ?: return false
+        ops.gestureClick(target)
         return true
     }
 
