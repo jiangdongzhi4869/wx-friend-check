@@ -423,6 +423,9 @@ class WxFlow(private val initialSvc: CheckService) {
         for (n in ops.currentNodes()) {
             if (!runCatching { ops.isOnScreen(n) }.getOrDefault(false)) continue
             if (n.text?.toString() != name) continue
+            // ★ 只认联系人名字控件：昵称是单个字母（A/M…）时，
+            //   否则会命中右侧字母索引条，点过去就进错页面。
+            if (!n.viewIdResourceName.orEmpty().endsWith("/kbq")) continue
             out.add(n)
         }
         return out.sortedBy {
@@ -650,7 +653,7 @@ class WxFlow(private val initialSvc: CheckService) {
         // ★★ 点击转账前的最后一道闸 —— 这是防止误点支付的关键
         //    只在「确认还在转账金额页」且「没有支付验证特征」时才允许这一下点击
         val gateText = allText()
-        if (!isRemittance(gateText) || PayGuard.isDanger(allRawText())) {
+        if (!isRemittance(gateText) || PayGuard.isDanger(gateText)) {
             Logx.w("⚠ 点击前页面已不在转账页或已进支付区，取消点击")
             escapePaymentArea()
             return FriendStatus.UNKNOWN
@@ -670,9 +673,17 @@ class WxFlow(private val initialSvc: CheckService) {
             }
             val now = allText()
 
-            // ★ 支付闸优先：任何支付验证特征一律先处理，不再看别的条件
-            if (PayGuard.isDanger(allRawText())) {
-                Logx.i("检测到支付密码页（${PayGuard.hitMark(now)}）→ 判决为正常好友，立即退出")
+            // ★ 转账确认面板（只认可见文字）：看到它就说明是正常好友，立即退出
+            if (PayGuard.isTransferConfirmSheet(now)) {
+                Logx.i("检测到转账确认面板 → 判决为正常好友，立即退出")
+                escapePaymentArea()
+                return FriendStatus.NORMAL
+            }
+
+            // ★ 支付闸：密码页等特征继续用全树兜底
+            val raw = allRawText()
+            if (PayGuard.isDanger(raw)) {
+                Logx.i("检测到支付密码页（${PayGuard.hitMark(raw)}）→ 判决为正常好友，立即退出")
                 escapePaymentArea()
                 return FriendStatus.NORMAL
             }
