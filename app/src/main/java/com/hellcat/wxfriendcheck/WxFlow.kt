@@ -300,6 +300,19 @@ class WxFlow(private val svc: CheckService) {
         return ops.swipeUp()
     }
 
+    /** 双击顶部「通讯录」标题，让列表瞬间回到顶端（微信原生行为）。 */
+    private fun doubleTapTitle(): Boolean {
+        val node = runCatching { ops.findTopTitleNode(WxTexts.CONTACTS_TAB) }.getOrNull() ?: return false
+        val r = android.graphics.Rect()
+        try {
+            node.getBoundsInScreen(r)
+        } catch (_: Throwable) {
+            return false
+        }
+        if (r.width() <= 0 || r.height() <= 0) return false
+        return ops.doubleTapAt(r.centerX(), r.centerY())
+    }
+
     /** 通讯录顶部的系统条目「新的朋友」可见 => 列表基本在顶部。 */
     private fun atContactTop(): Boolean = allText().contains("新的朋友")
 
@@ -307,30 +320,19 @@ class WxFlow(private val svc: CheckService) {
      * 把通讯录滚回最顶端。
      * ★ 扫描开始时必须调用：列表可能停在底部，否则当前屏上方的好友会被漏掉。
      *
-     * ★ 2026-12-01：去掉双击标题回顶（实机不够稳定），
-     *   改为慢滑 + 「新的朋友」可见即停：不依赖固定次数，
-     *   只要顶部系统条目出现就说明到顶了；画面连续两次无变化也停。
+     * ★ 2026-12-01：双击顶部「通讯录」标题回顶（微信原生行为），
+     *   用「新的朋友」是否可见验证；没生效就再双击，不做慢滑兜底。
      */
     fun scrollToTop() {
-        var last = ""
-        var same = 0
-        repeat(25) {
+        repeat(3) {
             if (atContactTop()) return
-            val cur = visibleContacts().joinToString("|")
-            if (cur == last) {
-                same++
-                if (same >= 2) {
-                    Logx.w("连续下滑画面无变化，按已到顶处理")
-                    return
-                }
-            } else {
-                same = 0
-                last = cur
+            if (doubleTapTitle()) {
+                sleep(800)
+                if (atContactTop()) return
             }
-            if (!ops.swipeDown()) return
-            sleep(450)
+            sleep(300)
         }
-        Logx.w("下滑 25 次仍未看到「新的朋友」，可能没到顶")
+        Logx.w("双击标题回顶未生效，当前可能不在列表顶部")
     }
 
     /** 通讯录底部的「XX个朋友」总数标记是否可见 —— 看到它说明列表已到底。 */
