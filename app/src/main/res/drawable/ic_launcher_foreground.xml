@@ -18,12 +18,4 @@
         android:strokeWidth="9"
         android:strokeLineCap="round" />
 
-    <!-- 镜片内的对勾 -->
-    <path
-        android:pathData="M43,46 L49,52 L60,40"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="6"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-
 </vector>
