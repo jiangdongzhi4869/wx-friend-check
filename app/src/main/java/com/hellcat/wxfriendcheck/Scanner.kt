@@ -96,7 +96,7 @@ class Scanner(private val ctx: Context) {
         all.filter {
             it.status != FriendStatus.FAILED && it.status != FriendStatus.UNKNOWN &&
                 !(it.status.isAbnormal && it.wxid.isEmpty())   // 异常好友缺微信号的，重扫补齐
-        }.forEach { done.add(it.name) }
+        }.forEach { done.add(Store.keyOf(it)) }
         val retry = all.count {
             it.status == FriendStatus.FAILED || it.status == FriendStatus.UNKNOWN ||
                 (it.status.isAbnormal && it.wxid.isEmpty())
@@ -105,7 +105,6 @@ class Scanner(private val ctx: Context) {
         if (retry > 0) Logx.i("本次会重查上次失败/无法判定的 $retry 位")
 
         var round = 0
-        var lastNames: List<String> = emptyList()
         var idleRounds = 0
         var endSeen = false     // 是否已看到底部「XX个朋友」标记
         var endScrolls = 0      // 看到标记之后又滑了几次
@@ -121,12 +120,21 @@ class Scanner(private val ctx: Context) {
                 continue
             }
 
-            val names = f.visibleContacts().filter { it !in done }
+            // ★ 同名好友按「本屏出现顺序」编号：第一屏看到两个张三就是 张三#0、张三#1，
+            //   分别检测、分别落盘，不再互相覆盖或漏掉第二个。
+            val rawNames = f.visibleContacts()
+            val seen = HashMap<String, Int>()
+            val names = mutableListOf<Pair<String, Int>>()
+            for (n in rawNames) {
+                val idx = seen.getOrDefault(n, 0)
+                seen[n] = idx + 1
+                if ("$n#$idx" !in done) names.add(n to idx)
+            }
             lastBeat.set(System.currentTimeMillis())
             // 诊断：连标题一起打印，确认采集时确实在通讯录页
             Logx.iSafe(
-                "第 $round 轮：标题=${f.topTitle()} 本屏待测 ${names.size} 位：${names.take(10).joinToString(" | ")}",
-                "第 $round 轮：标题=${f.topTitle()} 本屏待测 ${names.size} 位：${names.take(10).joinToString(" | ") { Logx.maskName(it) }}"
+                "第 $round 轮：标题=${f.topTitle()} 本屏待测 ${names.size} 位：${names.take(10).joinToString(" | ") { it.first }}",
+                "第 $round 轮：标题=${f.topTitle()} 本屏待测 ${names.size} 位：${names.take(10).joinToString(" | ") { Logx.maskName(it.first) }}"
             )
 
             // ★ 2026-12-01：底部「XX个朋友」是列表末尾的可靠标志，看到后最多再滑两次就收工
@@ -164,10 +172,9 @@ class Scanner(private val ctx: Context) {
                 }
                 continue
             }
-            lastNames = names
             idleRounds = 0
 
-            for (name in names) {
+            for ((name, seq) in names) {
                 if (Running.stopRequested) break
                 while (Running.paused && !Running.stopRequested) f.sleep(150)
 
@@ -181,12 +188,13 @@ class Scanner(private val ctx: Context) {
                 Running.lastStatusText = "正在检测：$name"
                 Running.notifyUi()
 
-                val st = f.checkFriend(name)
-                done.add(name)
+                val st = f.checkFriend(name, seq)
+                done.add("$name#$seq")
                 sessionCount++
                 Store.put(
                     FriendRecord(
                         name = name,
+                        seq = seq,
                         status = st,
                         wxid = f.lastWxid,
                         checkedAt = System.currentTimeMillis(),

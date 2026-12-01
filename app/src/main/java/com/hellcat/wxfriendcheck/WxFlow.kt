@@ -372,7 +372,8 @@ class WxFlow(private val svc: CheckService) {
             if (t in systemEntries) continue
             // 排除纯字母/单字符索引残留
             if (t.length == 1 && t[0].isUpperCase()) continue
-            if (!out.contains(t)) out.add(t)
+            // ★ 2026-12-01：同名好友不去重，保留屏幕上每一个出现（顺序交给 Scanner 编号）
+            out.add(t)
         }
         // 兜底：万一微信改版导致 kbq 失效，退回「父节点可点击 + 非字母索引」
         if (out.isEmpty()) {
@@ -385,7 +386,7 @@ class WxFlow(private val svc: CheckService) {
                 if (t.length == 1 && t[0].isUpperCase()) continue
                 if (tabWords.contains(t)) continue
                 if (!n.isClickable && n.parent?.isClickable != true) continue
-                if (!out.contains(t)) out.add(t)
+                out.add(t)
             }
         }
         return out
@@ -401,20 +402,39 @@ class WxFlow(private val svc: CheckService) {
         "通讯录安全助手", "语音提醒", "服务号安全助手", "公众号安全助手"
     )
 
-    /** 点开某个好友，进入可转账的位置（聊天页）。 */
-    fun openFriendChat(name: String): Boolean {
+    /** 当前屏幕上精确匹配该昵称的所有节点，按纵向位置从上到下排序。 */
+    private fun exactNameNodes(name: String): List<AccessibilityNodeInfo> {
+        val out = mutableListOf<AccessibilityNodeInfo>()
+        for (n in ops.currentNodes()) {
+            if (!runCatching { ops.isOnScreen(n) }.getOrDefault(false)) continue
+            if (n.text?.toString() != name) continue
+            out.add(n)
+        }
+        return out.sortedBy {
+            val r = android.graphics.Rect()
+            runCatching { it.getBoundsInScreen(r) }
+            r.top
+        }
+    }
+
+    /**
+     * 点开某个好友，进入可转账的位置（聊天页）。
+     * @param occurrence 同名好友中第几个（屏幕上从上到下，0 起）。
+     */
+    fun openFriendChat(name: String, occurrence: Int = 0): Boolean {
         if (!gotoContactList()) return false
 
         // ★ 2026-12-01：只允许精确匹配。中文昵称的包含关系太常见
         //   （张三/张三丰、王总/王总助理），containment 会静默点错人。
-        var node = ops.findByText(name, exact = true)
+        var list = exactNameNodes(name)
         var scrolls = 0
-        while (node == null && scrolls < 12) {
+        while (list.isEmpty() && scrolls < 12) {
             if (!scrollDown()) break
             scrolls++
             sleep(500)
-            node = ops.findByText(name, exact = true)
+            list = exactNameNodes(name)
         }
+        val node = list.getOrNull(occurrence) ?: list.lastOrNull()
         if (node == null) {
             Logx.wSafe(
                 "通讯录里找不到精确匹配的 $name（可能是同名或列表变动）",
@@ -731,8 +751,8 @@ class WxFlow(private val svc: CheckService) {
         return gotoContactList()
     }
 
-    /** 完整检测一个好友。 */
-    fun checkFriend(name: String): FriendStatus {
+    /** 完整检测一个好友。seq 用于区分同名好友。 */
+    fun checkFriend(name: String, seq: Int = 0): FriendStatus {
         Running.currentTarget = name
         Running.notifyUi()
         lastWxid = ""
@@ -747,7 +767,10 @@ class WxFlow(private val svc: CheckService) {
 
         // ★ 每次开始一个新好友前，先确认没停在支付区
         if (PayGuard.isDanger(allRawText())) {
-            Logx.w("⚠ 开始检测 $name 前已在支付区，先撤离")
+            Logx.wSafe(
+                "⚠ 开始检测 $name 前已在支付区，先撤离",
+                "⚠ 开始检测 ${Logx.maskName(name)} 前已在支付区，先撤离"
+            )
             escapePaymentArea()
             if (PayGuard.isDanger(allRawText())) {
                 Logx.e("无法脱离支付区，暂停检测，请人工检查手机")
@@ -758,8 +781,8 @@ class WxFlow(private val svc: CheckService) {
             }
         }
 
-        if (!openFriendChat(name)) {
-            Logx.w("$name 打不开聊天")
+        if (!openFriendChat(name, seq)) {
+            Logx.wSafe("$name 打不开聊天", "${Logx.maskName(name)} 打不开聊天")
             return FriendStatus.FAILED
         }
 

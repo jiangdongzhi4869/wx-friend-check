@@ -11,6 +11,8 @@ import java.util.Locale
 /** 一条检测结果。 */
 data class FriendRecord(
     var name: String,
+    /** 同名好友在本屏出现顺序里的序号（0 起），用于区分「张三#0」「张三#1」。 */
+    var seq: Int = 0,
     var status: FriendStatus = FriendStatus.UNKNOWN,
     var note: String = "",
     var wxid: String = "",
@@ -19,6 +21,7 @@ data class FriendRecord(
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("name", name)
+        put("seq", seq)
         put("status", status.name)
         put("label", status.label)
         put("note", note)
@@ -30,6 +33,7 @@ data class FriendRecord(
     companion object {
         fun fromJson(o: JSONObject): FriendRecord = FriendRecord(
             name = o.optString("name"),
+            seq = o.optInt("seq"),
             status = runCatching { FriendStatus.valueOf(o.optString("status")) }
                 .getOrDefault(FriendStatus.UNKNOWN),
             note = o.optString("note"),
@@ -58,9 +62,12 @@ object Store {
         map.clear()
     }
 
+    /** 同名好友用 name#seq 作为键，避免互相覆盖。 */
+    fun keyOf(rec: FriendRecord): String = "${rec.name}#${rec.seq}"
+
     @Synchronized
     fun put(rec: FriendRecord) {
-        map[rec.name] = rec
+        map[keyOf(rec)] = rec
     }
 
     @Synchronized
@@ -115,7 +122,7 @@ object Store {
                 map.clear()
                 for (i in 0 until arr.length()) {
                     val rec = FriendRecord.fromJson(arr.getJSONObject(i))
-                    if (rec.name.isNotBlank()) map[rec.name] = rec
+                    if (rec.name.isNotBlank()) map[keyOf(rec)] = rec
                 }
             }
             Logx.i("已载入上次结果 ${map.size} 条")
