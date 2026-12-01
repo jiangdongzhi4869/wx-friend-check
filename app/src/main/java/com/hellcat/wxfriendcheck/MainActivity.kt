@@ -241,9 +241,21 @@ class MainActivity : AppCompatActivity() {
             setTextColor(0xFF666666.toInt())
             setPadding((24 * dp).toInt(), (8 * dp).toInt(), (24 * dp).toInt(), 0)
         }
+        val warn = TextView(this).apply {
+            text = "⚠ 导出内容未脱敏，包含好友昵称和微信号，请妥善保管。"
+            textSize = 14f
+            setTextColor(0xFFD93025.toInt())
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding((24 * dp).toInt(), (10 * dp).toInt(), (24 * dp).toInt(), 0)
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(hint)
+            addView(warn)
+        }
         AlertDialog.Builder(this)
             .setTitle("导出")
-            .setView(hint)
+            .setView(box)
             .setPositiveButton("完整 CSV") { _, _ -> share(Store.exportCsv(this)) }
             .setNeutralButton("异常名单") { _, _ -> showAbnormal(Store.exportAbnormal(this)) }
             .setNegativeButton("取消", null)
