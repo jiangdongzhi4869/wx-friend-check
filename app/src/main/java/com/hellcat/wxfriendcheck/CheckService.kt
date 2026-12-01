@@ -129,7 +129,7 @@ class CheckService : AccessibilityService() {
                 )
                 setOnClickListener {
                     Running.requestStop()
-                    text = "停止中…"
+                    text = "停止中⋮"
                     isEnabled = false
                 }
             }
