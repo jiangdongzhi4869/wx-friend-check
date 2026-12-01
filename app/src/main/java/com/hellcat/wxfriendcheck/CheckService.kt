@@ -154,7 +154,7 @@ class CheckService : AccessibilityService() {
                     WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT
             ).apply {
-                gravity = Gravity.TOP or Gravity.END
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 x = 0
                 y = (dm.heightPixels * 0.6f).toInt() - statusBar
             }
