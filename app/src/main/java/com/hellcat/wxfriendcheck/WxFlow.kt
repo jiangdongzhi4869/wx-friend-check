@@ -650,6 +650,12 @@ class WxFlow(private val svc: CheckService) {
         // ③ 读结果。密码页可能在几百毫秒后就出现，轮询间隔要短。
         val deadline = System.currentTimeMillis() + 9000
         while (System.currentTimeMillis() < deadline) {
+            // 用户点「停止」后最多 1 秒内生效，不再等满 9 秒
+            if (Running.stopRequested) {
+                Logx.w("用户停止：中止当前好友的转账判定")
+                if (PayGuard.isDanger(allRawText())) escapePaymentArea()
+                return FriendStatus.UNKNOWN
+            }
             val now = allText()
 
             // ★ 支付闸优先：任何支付验证特征一律先处理，不再看别的条件

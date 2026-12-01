@@ -38,6 +38,8 @@ class Scanner(private val ctx: Context) {
         // ★ 启动线程之前就置位，UI 不会出现“点了开始但按钮还能再点”的窗口
         Running.running = true
         Running.stopRequested = false
+        // 微信在前台时也能直接暂停/停止，不用切回 App
+        runCatching { svc.showControlOverlay() }
         val f = WxFlow(svc)
         flow = f
 
@@ -47,6 +49,7 @@ class Scanner(private val ctx: Context) {
             } catch (t: Throwable) {
                 Logx.e("扫描异常终止", t)
             } finally {
+                runCatching { svc.hideControlOverlay() }
                 Running.running = false
                 Store.save(ctx)
                 Running.notifyUi()
@@ -189,6 +192,11 @@ class Scanner(private val ctx: Context) {
                 Running.notifyUi()
 
                 val st = f.checkFriend(name, seq)
+                if (Running.stopRequested) {
+                    // 停止是“立即中止”：这条没测完的结果不落盘，避免留下假的 UNKNOWN
+                    Logx.w("已停止，当前好友结果不记录")
+                    break
+                }
                 done.add("$name#$seq")
                 sessionCount++
                 Store.put(
@@ -219,6 +227,10 @@ class Scanner(private val ctx: Context) {
             }
         }
 
-        if (Running.stopRequested) Logx.w("已被用户停止")
+        if (Running.stopRequested) {
+            Logx.w("已被用户停止")
+            // 尽力退回微信主界面，别把手机停在转账页/聊天页
+            runCatching { f.backToMainTab() }
+        }
     }
 }

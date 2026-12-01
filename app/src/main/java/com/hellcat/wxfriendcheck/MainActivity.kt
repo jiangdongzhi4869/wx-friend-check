@@ -102,7 +102,7 @@ class MainActivity : AppCompatActivity() {
         btnStop.setOnClickListener {
             AlertDialog.Builder(this)
                 .setTitle("停止检测")
-                .setMessage("停止后已检测的结果会保留，下次可以接着跑。确定停止？")
+                .setMessage("停止会立即中止当前好友的判定（约 1 秒内生效），已检测结果保留，下次可以接着跑。确定停止？")
                 .setPositiveButton("停止") { _, _ ->
                     Running.requestStop()
                     Toast.makeText(this, "正在停止…", Toast.LENGTH_SHORT).show()
@@ -151,11 +151,12 @@ class MainActivity : AppCompatActivity() {
         btnPerm.text = if (on) "无障碍已开启" else "去开启无障碍权限"
 
         tvProgress.text = when {
-            Running.running && Running.paused -> "已暂停 · 当前：${Running.currentTarget}"
+            Running.running && Running.paused -> "已暂停（点「继续」恢复）"
             Running.running -> "检测中 · ${Running.currentTarget}"
             Store.total() > 0 -> "上次结果：共 ${Store.total()} 位"
             else -> "未开始"
         }
+        btnPause.text = if (Running.paused) "继续" else "暂停"
         pbProgress.isIndeterminate = Running.running
 
         tvNormal.text = Store.countBy(FriendStatus.NORMAL).toString()

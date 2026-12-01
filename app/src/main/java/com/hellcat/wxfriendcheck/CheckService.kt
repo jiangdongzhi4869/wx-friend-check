@@ -2,8 +2,18 @@ package com.hellcat.wxfriendcheck
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.LinearLayout
+import android.widget.TextView
 
 /**
  * 主无障碍服务。
@@ -45,6 +55,7 @@ class CheckService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        hideControlOverlay()
         instance = null
         ops = null
         Running.setService(null)
@@ -53,6 +64,7 @@ class CheckService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        hideControlOverlay()
         if (instance === this) {
             instance = null
             ops = null
@@ -60,6 +72,79 @@ class CheckService : AccessibilityService() {
         }
         Logx.w("无障碍服务已销毁")
         super.onDestroy()
+    }
+
+    // ---------- 悬浮控制条（扫描时叠在微信上，暂停/停止不用切回 App） ----------
+
+    private var overlayView: View? = null
+    private val uiHandler = Handler(Looper.getMainLooper())
+
+    fun showControlOverlay() {
+        uiHandler.post {
+            if (overlayView != null) return@post
+            val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+            val bar = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(16, 4, 16, 4)
+                background = GradientDrawable().apply {
+                    cornerRadius = 70f
+                    setColor(0xD9000000.toInt())
+                }
+            }
+            val pause = TextView(this).apply {
+                text = if (Running.paused) "继续" else "暂停"
+                setTextColor(Color.WHITE)
+                textSize = 15f
+                setPadding(40, 22, 40, 22)
+                setOnClickListener {
+                    Running.paused = !Running.paused
+                    text = if (Running.paused) "继续" else "暂停"
+                }
+            }
+            val divider = View(this).apply {
+                setBackgroundColor(0x55FFFFFF)
+                layoutParams = LinearLayout.LayoutParams(2, LinearLayout.LayoutParams.MATCH_PARENT)
+            }
+            val stop = TextView(this).apply {
+                text = "停止"
+                setTextColor(0xFFFF6B6B.toInt())
+                textSize = 15f
+                setPadding(40, 22, 40, 22)
+                setOnClickListener {
+                    Running.requestStop()
+                    text = "停止中…"
+                    isEnabled = false
+                }
+            }
+            bar.addView(pause)
+            bar.addView(divider)
+            bar.addView(stop)
+            val lp = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                // 放在标题栏下方，避开「双击标题回顶」和列表点击的位置
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                y = 340
+            }
+            runCatching { wm.addView(bar, lp) }
+                .onSuccess { overlayView = bar }
+                .onFailure { Logx.w("悬浮控制条添加失败：${it.javaClass.simpleName}") }
+        }
+    }
+
+    fun hideControlOverlay() {
+        uiHandler.post {
+            val v = overlayView ?: return@post
+            overlayView = null
+            runCatching {
+                (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(v)
+            }
+        }
     }
 
     // ---------- 供引擎调用的能力 ----------
