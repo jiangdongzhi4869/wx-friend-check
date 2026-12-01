@@ -45,19 +45,48 @@
 - 通讯录遍历用"逐屏滚动 + 昵称去重"，好友极多时需要多轮滚动。
 - 检测结果是模拟推断，**仅供参考**，批量删好友前请自己再确认一遍。
 
+## 测试环境
+
+以下组合为 2026-12-01 实机实测通过的版本：
+
+| 项目 | 版本 |
+|---|---|
+| 构建系统 | Windows 11 Pro（10.0.26300） |
+| JDK | Temurin 25.0.5.1 LTS |
+| Gradle | 9.9.3 |
+| Android Gradle Plugin | 9.5.3（内置 Kotlin） |
+| Kotlin (KGP) | 2.4.21 |
+| compileSdk / targetSdk | 37（Android 17） |
+| minSdk | 36（Android 16） |
+| SDK Platform | `platforms;android-37.0` |
+| Build-Tools | 37.0.0 |
+| platform-tools | 37.0.3（adb 1.0.41） |
+| 测试机 | Redmi K80 |
+| 系统 | Android 17 / HyperOS 4.0（V816） |
+| 微信 | 8.0.80 |
+
 ## 构建
 
-需要 JDK 17+ 与 Android SDK（compileSdk 36）。
+需要 JDK 17+（实测 JDK 25）与 Android SDK platform 37。
 
-```bash
-export JAVA_HOME=/path/to/jdk-17
-export ANDROID_HOME=/path/to/android-sdk
-./gradlew assembleDebug
+```bat
+set JAVA_HOME=E:\AndroidBuild\jdk-25
+set ANDROID_HOME=E:\AndroidBuild\android-sdk
+gradle assembleDebug
 ```
+
+Windows 下可直接运行项目根目录的 `build.bat`（自动设置 JDK/SDK 并把 APK 拷贝到桌面）。
 
 产物：`app/build/outputs/apk/debug/app-debug.apk`
 
-> 注：本项目放在中文路径下，`gradle.properties` 里已加
+> 注 1：AGP 9 起 Kotlin 为内置支持，`app/build.gradle.kts` 不再应用
+> `org.jetbrains.kotlin.android` 插件；如需指定 KGP 版本，在根
+> `build.gradle.kts` 的 `buildscript` classpath 中声明。
+>
+> 注 2：minSdk ≥ 28 时 AGP 默认不压缩 APK 内的 dex，APK 体积约 9.6MB 属正常
+> （设备上的安装体积更小、启动更快）。
+>
+> 注 3：本项目放在中文路径下，`gradle.properties` 里已加
 > `android.overridePathCheck=true`，否则 AGP 会拒绝非 ASCII 路径。
 
 ## 使用
