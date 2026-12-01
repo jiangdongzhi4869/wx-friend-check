@@ -142,10 +142,7 @@ class CheckService : AccessibilityService() {
             val charW = pause.paint.measureText("暂")
             val barW = (charW + 10 * d).toInt()
 
-            // ★ 2026-12-01：贴屏幕右边缘、上下排列，纵向放在屏幕高度 60% 处，
-            //   避开通讯录的名字列、聊天输入栏和转账页按钮。
-            val sbId = resources.getIdentifier("status_bar_height", "dimen", "android")
-            val statusBar = if (sbId > 0) resources.getDimensionPixelSize(sbId) else 0
+            // ★ 2026-12-01：贴屏幕最右边，纵向居中。
             val lp = WindowManager.LayoutParams(
                 barW,
                 WindowManager.LayoutParams.WRAP_CONTENT,
@@ -154,9 +151,9 @@ class CheckService : AccessibilityService() {
                     WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT
             ).apply {
-                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
                 x = 0
-                y = (dm.heightPixels * 0.6f).toInt() - statusBar
+                y = 0
             }
             runCatching { wm.addView(bar, lp) }
                 .onSuccess { overlayView = bar }
