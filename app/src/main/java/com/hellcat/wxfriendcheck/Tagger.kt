@@ -39,6 +39,7 @@ class Tagger(private val ctx: android.content.Context) {
     private fun runAll() {
         var ok = 0
         var fail = 0
+        var lastSaveAt = 0L
         try {
             // 无障碍没连上就立即报错，别再空等几十秒
             if (Running.service == null) {
@@ -58,8 +59,15 @@ class Tagger(private val ctx: android.content.Context) {
             }
             // ★ 一次进出标签页：检查/新建两个标签 + 读现有成员
             val already = prepareTags()
-            val todo = targets.filter { it.name !in already }
-            Logx.i("打标签：已在标签里的 ${already.size} 位跳过，本次处理 ${todo.size} 位")
+            // already 是「昵称 → 标签里的出现次数」：同名好友在标签里有一个，
+            // 就只跳过一个，另一个仍然要打，不能整组跳过。
+            val remaining = already.toMutableMap()
+            val todo = mutableListOf<FriendRecord>()
+            for (rec in targets) {
+                val c = remaining[rec.name] ?: 0
+                if (c > 0) remaining[rec.name] = c - 1 else todo.add(rec)
+            }
+            Logx.i("打标签：已在标签里的 ${already.values.sum()} 位跳过，本次处理 ${todo.size} 位")
             if (todo.isEmpty()) return
 
             for ((i, rec) in todo.withIndex()) {
@@ -69,7 +77,12 @@ class Tagger(private val ctx: android.content.Context) {
                 if (tagOne(rec, query)) {
                     ok++
                     rec.tagged = true
-                    Store.save(ctx)
+                    // 与 Scanner 一致：最多 15 秒写一次全量，结束/异常时在 finally 兜底
+                    val now = System.currentTimeMillis()
+                    if (now - lastSaveAt > 15_000L) {
+                        Store.save(ctx)
+                        lastSaveAt = now
+                    }
                 } else {
                     fail++
                     // 失败也回主界面，避免停在聊天页/资料页让用户以为卡死
@@ -80,6 +93,7 @@ class Tagger(private val ctx: android.content.Context) {
         } catch (t: Throwable) {
             Logx.e("打标签异常终止", t)
         } finally {
+            Store.save(ctx)
             running = false
             Running.busy = false
             Running.notifyUi()
@@ -411,12 +425,12 @@ class Tagger(private val ctx: android.content.Context) {
      *
      * ★ 2026-12-01：原来每个标签都要单独进出标签页（共 4 次），太啰嗦，合并成 1 次。
      */
-    private fun prepareTags(): Set<String> {
+    private fun prepareTags(): Map<String, Int> {
         val abnormalNames = Store.all()
             .filter { it.status.isAbnormal }
             .map { it.name }
             .toSet()
-        val found = mutableSetOf<String>()
+        val found = mutableMapOf<String, Int>()
         if (!flow.gotoContactList()) {
             Logx.w("打标签：进不了通讯录")
             return found
@@ -470,16 +484,20 @@ class Tagger(private val ctx: android.content.Context) {
                 Logx.i("标签 $tag 已创建")
             }
 
-            // 进标签看现有成员，已在里面的异常好友不再处理
+            // 进标签看现有成员，已在里面的异常好友不再处理（同名按次数计）
             ops.gestureClick(node)
             flow.sleep(1200)
-            val names = mutableSetOf<String>()
+            val names = mutableMapOf<String, Int>()
             for (n in ops.currentNodes()) {
                 val t = n.text?.toString()?.trim().orEmpty()
-                if (t in abnormalNames) names.add(t)
+                if (t in abnormalNames) names[t] = (names[t] ?: 0) + 1
             }
-            found += names
-            Logx.i("标签 $tag 现有成员：${names.joinToString("、").ifEmpty { "无" }}")
+            for ((k, v) in names) found[k] = (found[k] ?: 0) + v
+            Logx.i(
+                "标签 $tag 现有成员：" + names.entries.joinToString("、") {
+                    if (it.value > 1) "${it.key}×${it.value}" else it.key
+                }.ifEmpty { "无" }
+            )
             // 从成员列表回标签管理页
             ops.back()
             flow.sleep(700)

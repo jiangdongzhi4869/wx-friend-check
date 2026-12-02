@@ -14,7 +14,6 @@ data class FriendRecord(
     /** 同名好友在本屏出现顺序里的序号（0 起），用于区分「张三#0」「张三#1」。 */
     var seq: Int = 0,
     var status: FriendStatus = FriendStatus.UNKNOWN,
-    var note: String = "",
     var wxid: String = "",
     var tagged: Boolean = false,
     var checkedAt: Long = 0L,
@@ -24,7 +23,6 @@ data class FriendRecord(
         put("seq", seq)
         put("status", status.name)
         put("label", status.label)
-        put("note", note)
         put("wxid", wxid)
         put("tagged", tagged)
         put("checkedAt", checkedAt)
@@ -36,7 +34,6 @@ data class FriendRecord(
             seq = o.optInt("seq"),
             status = runCatching { FriendStatus.valueOf(o.optString("status")) }
                 .getOrDefault(FriendStatus.UNKNOWN),
-            note = o.optString("note"),
             wxid = o.optString("wxid"),
             tagged = o.optBoolean("tagged"),
             checkedAt = o.optLong("checkedAt"),
@@ -162,13 +159,13 @@ object Store {
         val sb = StringBuilder()
         // 带 BOM，Excel 打开中文不乱码
         sb.append('﻿')
-        sb.append("昵称,状态,备注,检测时间\n")
+        sb.append("昵称,微信号,状态,检测时间\n")
         val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA)
         for (r in map.values) {
             val t = if (r.checkedAt > 0) fmt.format(Date(r.checkedAt)) else ""
             sb.append(csv(r.name)).append(',')
+                .append(csv(r.wxid)).append(',')
                 .append(csv(r.status.label)).append(',')
-                .append(csv(r.note)).append(',')
                 .append(csv(t)).append('\n')
         }
         f.writeText(sb.toString())
