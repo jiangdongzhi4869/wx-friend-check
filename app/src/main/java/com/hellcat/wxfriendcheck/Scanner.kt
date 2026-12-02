@@ -25,6 +25,9 @@ class Scanner(private val ctx: Context) {
 
     @Volatile private var flow: WxFlow? = null
 
+    /** 扫描期间的屏幕常亮锁，结束/停止时在 finally 释放。 */
+    @Volatile private var wakeLock: android.os.PowerManager.WakeLock? = null
+
     fun start() {
         val svc = Running.service
         if (svc == null) {
@@ -38,24 +41,50 @@ class Scanner(private val ctx: Context) {
         // ★ 启动线程之前就置位，UI 不会出现“点了开始但按钮还能再点”的窗口
         Running.running = true
         Running.stopRequested = false
+        // ★ 2026-12-02：扫描期间让屏幕常亮，避免自动锁屏把无障碍操作挡在锁屏界面。
+        //   结束/停止在 finally 释放；给 6 小时上限兜底，防止异常情况一直亮着。
+        runCatching {
+            val pm = ctx.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            wakeLock = pm.newWakeLock(
+                android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK,
+                "WxFriendCheck:scan"
+            ).apply {
+                setReferenceCounted(false)
+                acquire(6 * 60 * 60 * 1000L)
+            }
+        }.onFailure { Logx.w("屏幕常亮申请失败：${it.javaClass.simpleName}") }
         // 微信在前台时也能直接暂停/停止，不用切回 App
         runCatching { svc.showControlOverlay() }
         val f = WxFlow(svc)
         flow = f
 
-        Thread({
-            try {
-                runScan(f)
-            } catch (t: Throwable) {
-                Logx.e("扫描异常终止", t)
-            } finally {
-                runCatching { svc.hideControlOverlay() }
-                Running.running = false
-                Store.save(ctx)
-                Running.notifyUi()
-                Logx.i("扫描结束，共 ${Store.total()} 条结果")
-            }
-        }, "WxScan").start()
+        runCatching {
+            Thread({
+                try {
+                    runScan(f)
+                } catch (t: Throwable) {
+                    Logx.e("扫描异常终止", t)
+                } finally {
+                    runCatching { svc.hideControlOverlay() }
+                    releaseWakeLock()
+                    Running.running = false
+                    Store.save(ctx)
+                    Running.notifyUi()
+                    Logx.i("扫描结束，共 ${Store.total()} 条结果")
+                }
+            }, "WxScan").start()
+        }.onFailure {
+            releaseWakeLock()
+            Running.running = false
+            Logx.e("扫描线程启动失败", it)
+        }
+    }
+
+    private fun releaseWakeLock() {
+        runCatching {
+            wakeLock?.let { if (it.isHeld) it.release() }
+        }
+        wakeLock = null
     }
 
     private fun runScan(f: WxFlow) {
