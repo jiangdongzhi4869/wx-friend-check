@@ -112,7 +112,7 @@ class Scanner(private val ctx: Context) {
         var endSeen = false     // 是否已看到底部「XX个朋友」标记
         var endScrolls = 0      // 看到标记之后又滑了几次
         var sessionCount = 0    // 本次会话新检测的数量（试跑条数按它算，续跑不受影响）
-        var lastSaveAt = 0L     // 落盘节流：最多每 15 秒写一次全量
+        var lastSaveAt = 0L     // 落盘节流：最多每 30 秒写一次全量
         var limitHit = false    // 停止原因：达到试跑上限（区别于用户点停止）
         var gotoFails = 0       // 连续回不到通讯录的次数，防止服务被重绑后无限空转
 
@@ -232,9 +232,9 @@ class Scanner(private val ctx: Context) {
                         )
                     )
                 }
-                // ★ 落盘节流：每 15 秒存一次即可，停止时 finally 还有一次兜底保存。
+                // ★ 落盘节流：每 30 秒存一次即可，停止时 finally 还有一次兜底保存。
                 //   原来每条都全量序列化 + 写盘，好友多时是 O(N²) 的开销。
-                if (System.currentTimeMillis() - lastSaveAt > 15_000L) {
+                if (System.currentTimeMillis() - lastSaveAt > 30_000L) {
                     Store.save(ctx)
                     lastSaveAt = System.currentTimeMillis()
                 }
