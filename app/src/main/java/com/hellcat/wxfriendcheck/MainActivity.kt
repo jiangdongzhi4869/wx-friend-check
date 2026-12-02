@@ -194,23 +194,37 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        val chargeText = "⚠ 长时间检测请插充电器，屏幕会保持常亮（别锁屏、别打断）"
+        val msgText = """
+            即将开始自动检测。
+
+            • 会逐个打开好友的转账页并输入 0.01 元
+            • 不会真实转账，不会要求支付密码
+            • 对方不会收到任何提示
+            $chargeText
+
+            本次：${if (limit == 0) "全部好友" else "$limit 位"}
+            单步间隔：${delay}ms
+
+            预计每个好友 5~15 秒。
+            """.trimIndent()
+        val msg = android.text.SpannableString(msgText)
+        val chargeStart = msgText.indexOf(chargeText)
+        if (chargeStart >= 0) {
+            msg.setSpan(
+                android.text.style.ForegroundColorSpan(0xFFD93025.toInt()),
+                chargeStart, chargeStart + chargeText.length,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            msg.setSpan(
+                android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                chargeStart, chargeStart + chargeText.length,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
         AlertDialog.Builder(this)
             .setTitle("确认开始检测")
-            .setMessage(
-                """
-                即将开始自动检测。
-
-                • 会逐个打开好友的转账页并输入 0.01 元
-                • 不会真实转账，不会要求支付密码
-                • 对方不会收到任何提示
-                • 建议插电、别锁屏、别打断
-
-                本次：${if (limit == 0) "全部好友" else "$limit 位"}
-                单步间隔：${delay}ms
-
-                预计每个好友 5~15 秒。
-                """.trimIndent()
-            )
+            .setMessage(msg)
             .setPositiveButton("开始") { _, _ ->
                 Running.reset()
                 Running.limit = limit

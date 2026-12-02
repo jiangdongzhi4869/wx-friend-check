@@ -11,8 +11,8 @@ android {
         applicationId = "com.hellcat.wxfriendcheck"
         minSdk = 36
         targetSdk = 37
-        versionCode = 8
-        versionName = "2.1.5"
+        versionCode = 9
+        versionName = "2.1.6"
     }
 
     buildTypes {
