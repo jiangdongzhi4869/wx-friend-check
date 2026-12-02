@@ -58,6 +58,15 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/tvChargeHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="⚠ 长时间检测请插充电器，屏幕会保持常亮"
+                android:textColor="#D93025"
+                android:textSize="12sp" />
+
+            <TextView
                 android:id="@+id/tvProgress"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
