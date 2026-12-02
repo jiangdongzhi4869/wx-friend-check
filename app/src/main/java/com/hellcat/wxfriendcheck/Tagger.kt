@@ -77,9 +77,9 @@ class Tagger(private val ctx: android.content.Context) {
                 if (tagOne(rec, query)) {
                     ok++
                     rec.tagged = true
-                    // 与 Scanner 一致：最多 15 秒写一次全量，结束/异常时在 finally 兜底
+                    // 最多 30 秒写一次全量，结束/异常时在 finally 兜底
                     val now = System.currentTimeMillis()
-                    if (now - lastSaveAt > 15_000L) {
+                    if (now - lastSaveAt > 30_000L) {
                         Store.save(ctx)
                         lastSaveAt = now
                     }
