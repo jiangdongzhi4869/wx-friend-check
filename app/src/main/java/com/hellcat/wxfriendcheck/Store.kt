@@ -42,7 +42,7 @@ data class FriendRecord(
  * 结果存储。
  * - 内存里 Map<昵称, 记录>，昵称作为键（微信里同名极少，且我们只用昵称做展示/回溯）
  * - 落盘到 app 私有目录的 results.json（JSON 是本机自包含实现，不引入依赖）
- * - 支持导出 CSV / TXT 到外部 Documents，方便拷到电脑
+ * - 数据仅保存在本机，不提供导出
  */
 object Store {
     private val map = LinkedHashMap<String, FriendRecord>()
