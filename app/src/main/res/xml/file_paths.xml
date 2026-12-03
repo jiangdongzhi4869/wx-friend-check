@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<paths>
-    <!-- 只开放导出子目录，results.json 等敏感数据不在分享范围内 -->
-    <files-path name="exports" path="exports/" />
-</paths>
