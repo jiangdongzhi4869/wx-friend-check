@@ -108,27 +108,14 @@ object PayGuard {
  *   顶部标题 rid=text1，主页是「微信」，通讯录页是「通讯录」—— 用它区分页面。
  */
 object NodeIds {
-    // 通讯录列表里的联系人名字
-    val CONTACT_NAME = listOf("kbq")
-
-    // 通讯录里的系统条目（这些不是好友，必须跳过）
-    val CONTACT_INDEX_LETTER = listOf("cfx")   // 字母索引
-    val CONTACT_NEW_FRIEND = listOf("obc")
-    val CONTACT_GROUP_OR_TAG = listOf("n9")
-    val CONTACT_OFFICIAL = listOf("srb")
-    val CONTACT_ENTERPRISE = listOf("dgz")
+    // 通讯录里的字母索引（这些不是好友，必须跳过）
+    val CONTACT_INDEX_LETTER = listOf("cfx")
 
     // 顶部标题
     val TOP_TITLE = listOf("text1")
 
     // 聊天页右上角「更多功能」按钮（微信 8.0.80 实测 desc='更多功能'，优先用 desc 找）
     val CHATTING_MORE = listOf("b3q", "h4y", "a2z")
-
-    // 功能面板里的「转账」按钮
-    val CHATTING_TRANSFER = listOf("vg", "e3t", "c8n")
-
-    // 转账页的收款人昵称（"转账给 XXX"）
-    val REMITTANCE_USER = listOf("inh", "kz4", "d5w")
 
     // 转账页金额输入框
     val REMITTANCE_INPUT = listOf("lg_", "ohb", "n7q")
@@ -271,15 +258,6 @@ class NodeOps(private val service: CheckService) {
         return sb.toString()
     }
 
-    /** 当前窗口的类名（取第一个非空）。 */
-    fun currentClassName(): String {
-        for (n in currentNodes()) {
-            val c = n.className?.toString().orEmpty()
-            if (c.isNotEmpty()) return c
-        }
-        return ""
-    }
-
     // ---------- 动作 ----------
 
     /** 普通点击。 */
@@ -388,21 +366,6 @@ class NodeOps(private val service: CheckService) {
             val gesture = android.accessibilityservice.GestureDescription.Builder()
                 .addStroke(s1)
                 .addStroke(s2)
-                .build()
-            service.dispatchGesture(gesture, null, null)
-            true
-        } catch (_: Throwable) {
-            false
-        }
-    }
-
-    /** 按屏幕坐标点一下（用于没有文字/描述可定位的图标，如微信搜索放大镜）。 */
-    fun tapAt(x: Int, y: Int): Boolean {
-        return try {
-            val path = android.graphics.Path().apply { moveTo(x.toFloat(), y.toFloat()) }
-            val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(path, 0L, 100L)
-            val gesture = android.accessibilityservice.GestureDescription.Builder()
-                .addStroke(stroke)
                 .build()
             service.dispatchGesture(gesture, null, null)
             true

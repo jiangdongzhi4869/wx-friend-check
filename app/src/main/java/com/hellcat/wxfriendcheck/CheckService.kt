@@ -11,7 +11,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
-import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -173,13 +172,6 @@ class CheckService : AccessibilityService() {
 
     // ---------- 供引擎调用的能力 ----------
 
-    fun windowsSafe(): List<android.view.accessibility.AccessibilityWindowInfo> =
-        try {
-            windows ?: emptyList()
-        } catch (_: Throwable) {
-            emptyList()
-        }
-
     /** 当前焦点应用包名，用来判断是不是跑到微信外面去了。 */
     fun foregroundPackage(): String {
         return try {
@@ -270,8 +262,4 @@ class CheckService : AccessibilityService() {
         // 这里不调用。锁屏且有密码时只能靠用户自己解锁，
         // 无密码锁屏则由 GLOBAL_ACTION_HOME 之后的启动流程自然通过。
     }
-
-    fun clickByNode(node: AccessibilityNodeInfo?): Boolean = ops?.click(node) ?: false
-
-    fun gestureByNode(node: AccessibilityNodeInfo?): Boolean = ops?.gestureClick(node) ?: false
 }

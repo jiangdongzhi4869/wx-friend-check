@@ -84,9 +84,6 @@ object Store {
                 it.status != FriendStatus.FAILED && it.status != FriendStatus.UNKNOWN
         }
 
-    @Synchronized
-    fun abnormal(): List<FriendRecord> = map.values.filter { it.status.isAbnormal }
-
     // ---------- 落盘 ----------
 
     private fun file(ctx: Context) = File(ctx.filesDir, "results.json")

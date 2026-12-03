@@ -32,10 +32,6 @@ class Tagger(private val ctx: android.content.Context) {
         Thread({ runAll() }, "WxTag").start()
     }
 
-    fun stop() {
-        running = false
-    }
-
     private fun runAll() {
         var ok = 0
         var fail = 0
