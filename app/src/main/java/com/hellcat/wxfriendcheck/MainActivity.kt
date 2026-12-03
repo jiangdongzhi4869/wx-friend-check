@@ -1,7 +1,6 @@
 package com.hellcat.wxfriendcheck
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
@@ -13,8 +12,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.FileProvider
-import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
@@ -92,8 +89,6 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnResults).setOnClickListener {
             startActivity(Intent(this, ResultsActivity::class.java))
         }
-
-        findViewById<Button>(R.id.btnExport).setOnClickListener { showExportDialog() }
 
         btnTag.setOnClickListener { startTagging() }
 
@@ -239,43 +234,6 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun showExportDialog() {
-        if (Store.total() == 0) {
-            Toast.makeText(this, "还没有结果", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val abnormal = Store.all().count { it.status.isAbnormal }
-        val dp = resources.displayMetrics.density
-        // ★ AlertDialog 的 message 和 items 同开会互相顶掉（实测只剩文字），
-        //   这里用自定义提示文字 + 三个按钮，保证说明和两个导出入口都在。
-        val hint = TextView(this).apply {
-            text = "完整 CSV：全部 ${Store.total()} 条检测结果，含状态、微信号和检测时间。\n" +
-                "异常名单：只列出已被删除 / 已拉黑的好友（当前 $abnormal 位），可直接查看或分享。"
-            textSize = 14f
-            setTextColor(0xFF666666.toInt())
-            setPadding((24 * dp).toInt(), (8 * dp).toInt(), (24 * dp).toInt(), 0)
-        }
-        val warn = TextView(this).apply {
-            text = "⚠ 导出内容未脱敏，包含好友昵称和微信号，请妥善保管。"
-            textSize = 14f
-            setTextColor(0xFFD93025.toInt())
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setPadding((24 * dp).toInt(), (10 * dp).toInt(), (24 * dp).toInt(), 0)
-        }
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(hint)
-            addView(warn)
-        }
-        AlertDialog.Builder(this)
-            .setTitle("导出")
-            .setView(box)
-            .setPositiveButton("完整 CSV") { _, _ -> share(Store.exportCsv(this)) }
-            .setNegativeButton("异常名单") { _, _ -> showAbnormal(Store.exportAbnormal(this)) }
-            .setNeutralButton("取消", null)
-            .show()
-    }
-
     private fun confirmClear() {
         if (Running.running || Running.busy) {
             Toast.makeText(this, "任务运行中，先停止再清空", Toast.LENGTH_SHORT).show()
@@ -332,29 +290,4 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun share(f: File) {
-        try {
-            val uri: Uri = FileProvider.getUriForFile(
-                this, "$packageName.fileprovider", f
-            )
-            val i = Intent(Intent.ACTION_SEND).apply {
-                type = "text/csv"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, f.name)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            startActivity(Intent.createChooser(i, "导出 CSV"))
-        } catch (t: Throwable) {
-            Toast.makeText(this, "导出失败：${t.message}\n文件在 ${f.absolutePath}", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun showAbnormal(f: File) {
-        AlertDialog.Builder(this)
-            .setTitle("异常好友名单")
-            .setMessage(f.readText())
-            .setPositiveButton("分享") { _, _ -> share(f) }
-            .setNegativeButton("关闭", null)
-            .show()
-    }
 }

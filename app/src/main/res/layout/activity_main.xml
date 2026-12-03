@@ -310,17 +310,6 @@
                 android:text="打标签"
                 android:textColor="#FFFFFF"
                 android:textSize="14sp" />
-
-            <Button
-                android:id="@+id/btnExport"
-                android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:backgroundTint="#5F6368"
-                android:text="导出"
-                android:textColor="#FFFFFF"
-                android:textSize="14sp" />
         </LinearLayout>
 
         <!-- 高级设置 -->

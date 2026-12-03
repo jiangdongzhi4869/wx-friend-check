@@ -4,9 +4,6 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /** 一条检测结果。 */
 data class FriendRecord(
@@ -141,57 +138,6 @@ object Store {
             runCatching { f.renameTo(File(f.parentFile, "results.json.bad")) }
             false
         }
-    }
-
-    // ---------- 导出 ----------
-
-    private fun stamp(): String =
-        SimpleDateFormat("yyyyMMdd_HHmmss", Locale.CHINA).format(Date())
-
-    /** 导出统一放 filesDir/exports，FileProvider 只开放这个子目录。 */
-    private fun exportDir(ctx: Context): File =
-        File(ctx.filesDir, "exports").apply { mkdirs() }
-
-    /** 导出到 app 私有 files 目录，返回文件。 */
-    @Synchronized
-    fun exportCsv(ctx: Context): File {
-        val f = File(exportDir(ctx), "微信单向好友检测_${stamp()}.csv")
-        val sb = StringBuilder()
-        // 带 BOM，Excel 打开中文不乱码
-        sb.append('﻿')
-        sb.append("昵称,微信号,状态,检测时间\n")
-        val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA)
-        for (r in map.values) {
-            val t = if (r.checkedAt > 0) fmt.format(Date(r.checkedAt)) else ""
-            sb.append(csv(r.name)).append(',')
-                .append(csv(r.wxid)).append(',')
-                .append(csv(r.status.label)).append(',')
-                .append(csv(t)).append('\n')
-        }
-        f.writeText(sb.toString())
-        return f
-    }
-
-    private fun csv(s: String): String {
-        if (s.isEmpty()) return ""
-        val needs = s.any { it == ',' || it == '"' || it == '\n' || it == '\r' }
-        return if (needs) "\"" + s.replace("\"", "\"\"") + "\"" else s
-    }
-
-    /** 只导出异常好友，方便直接去微信删。 */
-    @Synchronized
-    fun exportAbnormal(ctx: Context): File {
-        val f = File(exportDir(ctx), "异常好友名单_${stamp()}.txt")
-        val list = map.values.filter { it.status.isAbnormal }
-        val sb = StringBuilder()
-        sb.append("检测到 ${list.size} 位单向好友（已删你或拉黑你）\n")
-        sb.append("导出时间：${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA).format(Date())}\n")
-        sb.append("----------------------------------------\n")
-        list.forEachIndexed { i, r ->
-            sb.append("${i + 1}. ${r.name}  [${r.status.label}]\n")
-        }
-        f.writeText(sb.toString())
-        return f
     }
 
     @Synchronized
