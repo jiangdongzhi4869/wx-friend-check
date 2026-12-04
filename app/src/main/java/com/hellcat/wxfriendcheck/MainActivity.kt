@@ -7,7 +7,6 @@ import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -32,7 +31,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvAbnormal: TextView
     private lateinit var tvUnknown: TextView
     private lateinit var tvSkipped: TextView
-    private lateinit var pbProgress: ProgressBar
     private lateinit var advancedPanel: LinearLayout
     private lateinit var tvArrow: TextView
 
@@ -58,7 +56,6 @@ class MainActivity : AppCompatActivity() {
         tvAbnormal = findViewById(R.id.tvAbnormal)
         tvUnknown = findViewById(R.id.tvUnknown)
         tvSkipped = findViewById(R.id.tvSkipped)
-        pbProgress = findViewById(R.id.pbProgress)
         advancedPanel = findViewById(R.id.advancedPanel)
         tvArrow = findViewById(R.id.tvArrow)
 
@@ -127,8 +124,6 @@ class MainActivity : AppCompatActivity() {
             Store.total() > 0 -> "上次结果：共 ${Store.total()} 位"
             else -> "未开始"
         }
-        pbProgress.isIndeterminate = Running.running
-
         tvNormal.text = Store.countBy(FriendStatus.NORMAL).toString()
         tvDeleted.text = Store.countBy(FriendStatus.DELETED).toString()
         tvBlocked.text = Store.countBy(FriendStatus.BLOCKED).toString()
