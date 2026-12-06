@@ -106,6 +106,31 @@
 | Gradle | 无需单独安装，仓库自带 Gradle Wrapper（首次会下载 9.9.3） |
 | Android Studio | 可选；用它打开项目会自动生成 `local.properties` |
 
+### 安装依赖（命令行示例）
+
+**JDK 25**（17+ 即可）：
+
+- Windows：`winget install EclipseAdoptium.Temurin.25.JDK`
+- macOS：`brew install --cask temurin@25`
+- Linux：用发行版包管理器装 OpenJDK 17+，或 SDKMAN：`sdk install java 25-tem`
+
+**Android SDK**（用 commandline-tools 里的 `sdkmanager`）：
+
+```bash
+sdkmanager --licenses
+sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
+```
+
+没有 `sdkmanager` 就装 Android Studio（自带 SDK Manager），或在它的 SDK Manager 里勾选
+Android 37 / Build-Tools 37.0.0。
+
+设置环境变量（`JAVA_HOME`、`ANDROID_HOME` 指向上面装的 JDK 和 SDK 目录）：
+
+- Windows：`setx JAVA_HOME "<JDK 路径>"`、`setx ANDROID_HOME "<SDK 路径>"`
+- macOS / Linux：`export JAVA_HOME=...`、`export ANDROID_HOME=...`
+
+Gradle 不用单独装，`gradlew` 会自动下载 9.9.3。
+
 然后任选一种：
 
 - **Android Studio**：打开项目，同步完成后 Build APK；
