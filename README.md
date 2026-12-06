@@ -98,14 +98,16 @@
 
 需要 JDK 17+（实测 JDK 25）与 Android SDK platform 37。
 
+先把 `JAVA_HOME` / `ANDROID_HOME` 指向本机的 JDK 与 Android SDK，再用仓库自带的 Gradle Wrapper：
+
 ```bat
-set JAVA_HOME=E:\AndroidBuild\jdk-25
-set ANDROID_HOME=E:\AndroidBuild\android-sdk
-gradle assembleDebug
+set JAVA_HOME=<你的 JDK 路径>
+set ANDROID_HOME=<你的 Android SDK 路径>
+gradlew.bat assembleDebug
 ```
 
-Windows 下可直接运行项目根目录的 `build.bat`（自动设置 JDK/SDK 并把 APK 拷贝到桌面）。
-仓库已附带 Gradle Wrapper，其他平台可先用 `./gradlew assembleDebug`（首次会自行下载 Gradle 9.9.3）。
+其他平台用 `./gradlew assembleDebug`（首次会自行下载 Gradle 9.9.3）。
+`local.properties` 不在仓库里：Android Studio 打开项目会自动生成，命令行构建则依赖 `ANDROID_HOME`。
 
 产物：`app/build/outputs/apk/debug/app-debug.apk`
 
